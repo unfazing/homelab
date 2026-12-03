@@ -448,3 +448,17 @@ tasks:
     cmds:
       - mkdir -p "{{.LOCAL_TEMP}}"
       - ansible-playbook --diff -i "{{.INVENTORY}}" ansible/playbooks/hermes-git.yml
+
+  hermes:red-ssh:validate:
+    desc: Validate the approved Hermes to red SSH identity and enrollment wiring
+    cmds:
+      - mkdir -p "{{.LOCAL_TEMP}}"
+      - python3 -m unittest discover -s ansible/roles/hermes-red-ssh/tests -v
+      - ansible-playbook --syntax-check -i ansible/inventories/homelab/hosts.example.yml -i ansible/inventories/external/hosts.yml ansible/playbooks/hermes-red-ssh.yml
+
+  hermes:red-ssh:deploy:
+    desc: Grant Hermes the explicitly approved existing server SSH and Docker authority on red
+    deps: [":config:inventory"]
+    cmds:
+      - task: hermes:red-ssh:validate
+      - ansible-playbook -i "{{.INVENTORY}}" -i ansible/inventories/external/hosts.yml ansible/playbooks/hermes-red-ssh.yml

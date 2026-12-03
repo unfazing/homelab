@@ -8,8 +8,8 @@ table inet homelab_agent_egress {
         ip daddr 192.168.1.254 udp dport 53 accept
         ip daddr 192.168.1.254 tcp dport 53 accept
         ip daddr { 192.168.1.10, 192.168.1.254 } counter drop
-        # Inkling is the only approved legacy-host workload path.
-        ip daddr 192.168.1.9 tcp dport 3000 accept
+        # Approved red access: Inkling plus D-091 agent SSH to server.
+        ip daddr 192.168.1.9 tcp dport { 22, 3000 } accept
         ip daddr 192.168.1.9 counter drop
     }
     chain forwarded {

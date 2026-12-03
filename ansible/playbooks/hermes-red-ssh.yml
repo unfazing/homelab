@@ -1,0 +1,72 @@
+---
+- name: Read red's public SSH identity over the verified controller connection
+  hosts: red-server
+  become: false
+  gather_facts: false
+  tasks:
+    - name: Require the explicitly approved existing account
+      ansible.builtin.command:
+        argv: [id, -un]
+      register: red_login
+      changed_when: false
+      failed_when: red_login.stdout | trim != 'server'
+    - name: Read only the public Ed25519 host key
+      ansible.builtin.slurp:
+        src: /etc/ssh/ssh_host_ed25519_key.pub
+      register: hermes_red_host_key
+
+- name: Prepare the independent agent SSH identity and persistent network exception
+  hosts: agents
+  become: true
+  gather_facts: false
+  vars:
+    security_boundary_profile: agents
+  roles:
+    - hermes-red-ssh
+    - security-boundary
+
+- name: Enroll only the agent public key on the existing server account
+  hosts: red-server
+  become: false
+  gather_facts: false
+  tasks:
+    - name: Ensure the existing user SSH directory remains private
+      ansible.builtin.file:
+        path: /home/server/.ssh
+        state: directory
+        mode: '0700'
+    - name: Append or update only this source-restricted agent key
+      ansible.builtin.lineinfile:
+        path: /home/server/.ssh/authorized_keys
+        create: true
+        mode: '0600'
+        regexp: '^.* hermes-red@lab-agents-01$'
+        line: 'restrict,pty,from="192.168.1.102" {{ hostvars[groups["agents"][0]].hermes_red_public_key }}'
+
+- name: Verify access from the actual unprivileged Hermes container identity
+  hosts: agents
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Require pinned batch authentication and the approved account and Docker group
+      ansible.builtin.command:
+        argv:
+          - docker
+          - exec
+          - --user
+          - '10000:10000'
+          - hermes
+          - ssh
+          - red-server
+          - 'test "$(id -un)" = server && id -nG | tr " " "\n" | grep -qx docker && docker version --format json >/dev/null && printf "Approved server SSH and Docker access verified\n"'
+      register: hermes_red_verified
+      changed_when: false
+    - name: Confirm the remaining red and management deny rules are present
+      ansible.builtin.command:
+        argv: [nft, list, table, inet, homelab_agent_egress]
+      register: hermes_red_boundary
+      changed_when: false
+      failed_when: "'192.168.1.9 counter' not in hermes_red_boundary.stdout or '192.168.1.10' not in hermes_red_boundary.stdout or '192.168.1.254' not in hermes_red_boundary.stdout"
+    - name: Report the non-secret connection alias
+      ansible.builtin.debug:
+        msg: "{{ hermes_red_verified.stdout }}. Use ssh red-server 'COMMAND' inside Hermes."

@@ -1,0 +1,57 @@
+---
+- name: Require the approved account and trusted public host key
+  ansible.builtin.assert:
+    that:
+      - ansible_host == hermes_red_ssh_source
+      - hermes_red_ssh_user == 'server'
+      - hermes_red_ssh_address == '192.168.1.9'
+      - hostvars['red-server'].hermes_red_host_key.content is defined
+    quiet: true
+
+- name: Verify the agent credential destination is durable
+  ansible.builtin.command:
+    argv: [findmnt, -n, -o, 'SOURCE,FSTYPE', --mountpoint, "{{ hermes_red_ssh_data_dir }}"]
+  register: hermes_red_mount
+  changed_when: false
+  failed_when: hermes_red_mount.stdout.split() != ['homelab-hermes', 'virtiofs']
+
+- name: Prepare only agent-owned SSH state as the Hermes runtime UID
+  ansible.builtin.command:
+    argv:
+      - docker
+      - exec
+      - --interactive
+      - --user
+      - '10000:10000'
+      - hermes
+      - /opt/hermes/.venv/bin/python
+      - -c
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/client.py') }}"
+      - /opt/data
+    stdin: "{{ {'address': hermes_red_ssh_address, 'user': hermes_red_ssh_user, 'host_key': hostvars['red-server'].hermes_red_host_key.content | b64decode | trim} | to_json }}"
+  register: hermes_red_client
+  changed_when: (hermes_red_client.stdout | from_json).changed
+
+- name: Publish only the public key for the target enrollment play
+  ansible.builtin.set_fact:
+    hermes_red_public_key: "{{ (hermes_red_client.stdout | from_json).public_key }}"
+
+- name: Create a discoverable red access skill directory as the agent UID
+  ansible.builtin.command:
+    argv: [setpriv, --reuid=10000, --regid=10000, --clear-groups, mkdir, -p, "{{ hermes_red_ssh_data_dir }}/skills/homelab-red-ssh"]
+    creates: "{{ hermes_red_ssh_data_dir }}/skills/homelab-red-ssh"
+
+- name: Write the skill without privileged writes to agent-controlled paths
+  ansible.builtin.command:
+    argv:
+      - setpriv
+      - --reuid=10000
+      - --regid=10000
+      - --clear-groups
+      - python3
+      - -c
+      - "import sys; from pathlib import Path; p=Path(sys.argv[1]); s=sys.stdin.read(); changed=not p.exists() or p.read_text()!=s; p.write_text(s) if changed else None; print('changed' if changed else 'unchanged')"
+      - "{{ hermes_red_ssh_data_dir }}/skills/homelab-red-ssh/SKILL.md"
+    stdin: "{{ lookup('ansible.builtin.template', 'skill.md.j2') }}"
+  register: hermes_red_skill
+  changed_when: hermes_red_skill.stdout | trim == 'changed'

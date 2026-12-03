@@ -1,0 +1,5 @@
+---
+hermes_red_ssh_data_dir: /srv/homelab/hermes
+hermes_red_ssh_address: 192.168.1.9
+hermes_red_ssh_user: server
+hermes_red_ssh_source: 192.168.1.102

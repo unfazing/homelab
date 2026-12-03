@@ -1,0 +1,18 @@
+---
+name: homelab-red-ssh
+description: Connect to the operator-approved red server account over SSH.
+---
+Use `ssh red-server 'COMMAND'` to run commands on `server@192.168.1.9`.
+For example: `ssh red-server 'hostname; id; docker ps'`.
+
+The dedicated private key is `/opt/data/.ssh/id_ed25519_red`; never copy its
+contents into chat, repositories, logs or remote files. The separate Gitea key
+is unchanged. Red's host key is pinned; do not disable host-key verification.
+Only source 192.168.1.102 can authenticate with this key; SSH forwarding is disabled.
+
+The operator explicitly granted the existing `server` account, including its
+Docker group authority. This is root-equivalent host access, affecting red's
+applications, runner, storage and secrets. It is not a deployment-only sandbox.
+Ask the operator before destructive data operations; do not wipe disks, delete
+persistent application state or reimage red merely because SSH permits commands.
+No extra Proxmox/router access or public ingress was granted.
