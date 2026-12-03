@@ -27,6 +27,11 @@ wildcard certificate, proxies Inkling to `192.168.1.9:3000`, and returns
 404 for other private hosts. The shared `.101:443` listener retains Inkling
 for cached answers and Homepage probes. The application is managed separately.
 
+`browser.hermes.home.<domain>` proxies the authenticated shared Chromium
+desktop on the agents VM. Its backend firewall admits only Caddy; Chromium's
+CDP endpoint stays on the Hermes Compose network and is never exposed through
+Caddy or a guest port.
+
 The Gitea-only listener maps `192.168.1.105:443/tcp` to container port
 `8444`. It proxies only the Gitea hostname to the existing backend. AdGuard
 returns the dedicated address to wg-easy clients and keeps `.101` for

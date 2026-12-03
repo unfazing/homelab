@@ -52,6 +52,7 @@ tasks:
           taskfiles/scripts/app/adguard-rotate-password.sh \
           taskfiles/scripts/app/adguard-verify.sh \
           taskfiles/scripts/app/hermes-bootstrap-secret.py \
+          taskfiles/scripts/app/hermes-browser-secret.py \
           taskfiles/scripts/host/terraform-mapping-role.sh \
           taskfiles/scripts/storage/verify-virtiofs.sh \
           taskfiles/scripts/storage/zfs.sh \

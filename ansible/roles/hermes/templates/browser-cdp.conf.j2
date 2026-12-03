@@ -1,0 +1,15 @@
+# CDP stays private to the Compose network. Chromium binds its own socket to loopback.
+server {
+    listen {{ hermes_browser_cdp_port }};
+    server_name _;
+    location / {
+        proxy_pass http://127.0.0.1:9223;
+        proxy_http_version 1.1;
+        # Chrome accepts IP/localhost Host values; advertise the reachable private relay.
+        proxy_set_header Host $server_addr:{{ hermes_browser_cdp_port }};
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 3600s;
+        proxy_buffering off;
+    }
+}

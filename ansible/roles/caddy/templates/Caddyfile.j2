@@ -66,6 +66,15 @@
 	}
 }
 
+# The nested browser hostname is not covered by *.home.<domain>.
+{{ caddy_hermes_browser_hostname }} {
+	tls {
+		dns cloudflare {env.CF_API_TOKEN}
+		resolvers 1.1.1.1 1.0.0.1
+	}
+	reverse_proxy {{ caddy_hermes_browser_upstream }}
+}
+
 # Separate sockets let wg-easy grant HTTPS access one app at a time.
 {% for listener in caddy_application_listeners %}
 https://*.home.{{ caddy_domain }}:{{ listener.port }} {

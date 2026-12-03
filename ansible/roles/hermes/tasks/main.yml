@@ -6,15 +6,20 @@
       - hermes_image is match('^homelab/hermes-agent:[a-zA-Z0-9._-]+$')
       - hermes_domain is match('^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$')
       - hermes_dashboard_secret_file | length > 0
+      - hermes_browser_secret_file | length > 0
+      - hermes_browser_image is match('^ghcr\.io/linuxserver/chromium:version-[a-z0-9]+@sha256:[a-f0-9]{64}$')
       - hermes_dashboard_address == ansible_host
+      - hermes_browser_desktop_port != hermes_dashboard_port
+      - hermes_browser_cdp_port not in [hermes_dashboard_port, hermes_browser_desktop_port]
       - hermes_proxy_address != hermes_dashboard_address
       - "'homelab-hermes' in homelab_virtiofs_mappings"
     fail_msg: Hermes needs its reviewed image, private domain, ignored dashboard credential, and VirtioFS dataset.
     quiet: true
 
-- name: Load the ignored dashboard authentication material
+- name: Load ignored dashboard and browser authentication material
   ansible.builtin.set_fact:
     hermes_dashboard_auth: "{{ lookup('ansible.builtin.file', hermes_dashboard_secret_file) | from_json }}"
+    hermes_browser_auth: "{{ lookup('ansible.builtin.file', hermes_browser_secret_file) | from_json }}"
   no_log: true
 
 - name: Verify the Hermes dataset is mounted before writing state
@@ -47,6 +52,32 @@
     owner: '10000'
     group: '10000'
     mode: '0700'
+
+- name: Create the persistent browser profile directory
+  ansible.builtin.file:
+    path: "{{ hermes_browser_profile_dir }}"
+    state: directory
+    owner: '10000'
+    group: '10000'
+    mode: '0700'
+
+- name: Create the root-only browser secret directory
+  ansible.builtin.file:
+    path: "{{ hermes_browser_secret_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+
+- name: Install the browser desktop password outside persistent application state
+  ansible.builtin.copy:
+    # FILE__PASSWORD preserves the file's final newline as part of the password.
+    content: "{{ hermes_browser_auth.password }}"
+    dest: "{{ hermes_browser_secret_dir }}/browser-password"
+    owner: root
+    group: root
+    mode: '0600'
+  no_log: true
 
 - name: Seed provider-neutral config and password-hash authentication once
   ansible.builtin.template:
@@ -100,7 +131,7 @@
     name: homelab-hermes-dashboard-firewall.service
     daemon_reload: true
     enabled: true
-    state: "{{ 'restarted' if hermes_firewall_rules.changed or hermes_firewall_unit.changed else 'started' }}"
+    state: "{{ 'reloaded' if hermes_firewall_rules.changed or hermes_firewall_unit.changed else 'started' }}"
   when: not ansible_check_mode
 
 - name: Require the dashboard firewall before Docker starts on boot
@@ -133,6 +164,22 @@
     owner: root
     group: root
     mode: '0640'
+
+- name: Render the internal CDP relay for Chromium's loopback-only debugger
+  ansible.builtin.template:
+    src: browser-cdp.conf.j2
+    dest: "{{ hermes_compose_dir }}/browser-cdp.conf"
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Install browser startup cleanup for stale container singleton metadata
+  ansible.builtin.copy:
+    src: browser-profile-init.sh
+    dest: "{{ hermes_compose_dir }}/browser-profile-init.sh"
+    owner: root
+    group: root
+    mode: '0755'
 
 - name: Validate the Hermes Compose project
   ansible.builtin.command:
@@ -204,4 +251,120 @@
     and hermes_dashboard_status.json.auth_required | default(false)
     and 'basic' in (hermes_dashboard_status.json.auth_providers | default([]))
   changed_when: false
+  when: not ansible_check_mode
+
+- name: Keep the desktop Chromium menu on the shared profile and CDP settings
+  ansible.builtin.command:
+    argv: [docker, exec, --interactive, --user, '10000:10000', hermes-browser, /lsiopy/bin/python3, '-']
+    stdin: "{{ lookup('ansible.builtin.file', role_path ~ '/files/configure-browser-menu.py') }}"
+  register: hermes_browser_menu
+  changed_when: (hermes_browser_menu.stdout | from_json).changed
+  when: not ansible_check_mode
+  tags: [hermes-browser-menu]
+
+- name: Configure persistent browser attachment without replacing other profile settings
+  ansible.builtin.command:
+    argv: "{{ ['docker', 'exec', '--interactive', '--user', '10000:10000', 'hermes', '/opt/hermes/.venv/bin/python', '-', 'http://browser:' ~ (hermes_browser_cdp_port | string)] + hermes_browser_profiles }}"
+    stdin: "{{ lookup('ansible.builtin.file', role_path ~ '/files/configure-shared-browser.py') }}"
+  register: hermes_browser_configuration
+  changed_when: (hermes_browser_configuration.stdout | from_json).changed_profiles | length > 0
+  when: not ansible_check_mode
+
+- name: Locate only existing shared-browser profile configurations
+  ansible.builtin.stat:
+    path: "{{ hermes_data_dir }}{{ '/profiles/' ~ item if item != 'default' else '' }}/config.yaml"
+  loop: "{{ hermes_browser_profiles }}"
+  register: hermes_browser_profile_configs
+
+- name: Create the shared-browser operator skill directory in each existing profile
+  ansible.builtin.file:
+    path: "{{ item.stat.path | dirname }}/skills/homelab-shared-browser"
+    state: directory
+    owner: '10000'
+    group: '10000'
+    mode: '0700'
+  loop: "{{ hermes_browser_profile_configs.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: item.stat.exists
+
+- name: Document browser handoff and approval rules for Hermes
+  ansible.builtin.template:
+    src: shared-browser-SKILL.md.j2
+    dest: "{{ item.stat.path | dirname }}/skills/homelab-shared-browser/SKILL.md"
+    owner: '10000'
+    group: '10000'
+    mode: '0600'
+  loop: "{{ hermes_browser_profile_configs.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: item.stat.exists
+
+- name: Verify the browser desktop requires authentication
+  ansible.builtin.uri:
+    url: "http://{{ hermes_dashboard_address }}:{{ hermes_browser_desktop_port }}/"
+    status_code: 401
+  register: hermes_browser_desktop_status
+  retries: 20
+  delay: 3
+  until: hermes_browser_desktop_status.status == 401
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Verify the generated browser desktop credential actually works
+  ansible.builtin.uri:
+    url: "http://{{ hermes_dashboard_address }}:{{ hermes_browser_desktop_port }}/"
+    url_username: "{{ hermes_browser_auth.username }}"
+    url_password: "{{ hermes_browser_auth.password }}"
+    force_basic_auth: true
+    status_code: 200
+  changed_when: false
+  no_log: true
+  when: not ansible_check_mode
+
+- name: Verify Hermes can reach the browser CDP endpoint on its private network
+  ansible.builtin.command:
+    argv:
+      - docker
+      - exec
+      - hermes
+      - /opt/hermes/.venv/bin/python
+      - -c
+      - "import urllib.request; assert 'Browser' in urllib.request.urlopen('http://browser:{{ hermes_browser_cdp_port }}/json/version', timeout=10).read().decode()"
+  register: hermes_browser_cdp_status
+  retries: 20
+  delay: 3
+  until: hermes_browser_cdp_status.rc == 0
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Verify real browser control through the private CDP WebSocket
+  ansible.builtin.command:
+    argv:
+      - docker
+      - exec
+      - --user
+      - '10000:10000'
+      - hermes
+      - /opt/hermes/.venv/bin/python
+      - -c
+      - |
+        import asyncio, json, urllib.request, websockets
+        info = json.load(urllib.request.urlopen('http://browser:{{ hermes_browser_cdp_port }}/json/version', timeout=10))
+        async def verify():
+            async with websockets.connect(info['webSocketDebuggerUrl'], open_timeout=10) as connection:
+                await connection.send(json.dumps({'id': 1, 'method': 'Browser.getVersion'}))
+                result = json.loads(await asyncio.wait_for(connection.recv(), 10))
+                assert result.get('result', {}).get('product'), result
+                print(result['result']['product'])
+        asyncio.run(verify())
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Verify CDP is not published on the guest
+  ansible.builtin.command:
+    argv: [ss, --listening, --numeric, --tcp]
+  register: hermes_listening_tcp
+  changed_when: false
+  failed_when: "':' ~ (hermes_browser_cdp_port | string) in hermes_listening_tcp.stdout"
   when: not ansible_check_mode

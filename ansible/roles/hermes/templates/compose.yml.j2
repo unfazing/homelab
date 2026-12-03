@@ -20,3 +20,40 @@ services:
     cpus: 2.0
     pids_limit: 512
     stop_grace_period: 30s
+
+  browser:
+    image: "{{ hermes_browser_image }}"
+    container_name: hermes-browser
+    hostname: hermes-browser
+    restart: unless-stopped
+    labels:
+      io.homelab.cdp-checksum: "{{ lookup('ansible.builtin.template', 'browser-cdp.conf.j2') | hash('sha256') }}"
+      io.homelab.profile-init-checksum: "{{ lookup('ansible.builtin.file', role_path ~ '/files/browser-profile-init.sh') | hash('sha256') }}"
+      io.homelab.auth-checksum: "{{ (hermes_browser_auth.username ~ ':' ~ hermes_browser_auth.password) | hash('sha256') }}"
+    dns:
+      - "{{ hermes_dns_address }}"
+    ports:
+      - "{{ hermes_dashboard_address }}:{{ hermes_browser_desktop_port }}:3000/tcp"
+    environment:
+      PUID: "10000"
+      PGID: "10000"
+      TZ: "Asia/Singapore"
+      CUSTOM_USER: "{{ hermes_browser_auth.username }}"
+      FILE__PASSWORD: /run/secrets/hermes_browser_password
+      # Chromium 136+ requires a non-default profile path for remote debugging.
+      CHROME_CLI: "--remote-debugging-port=9223 --user-data-dir=/config/browser-profile"
+    volumes:
+      - "{{ hermes_browser_profile_dir }}:/config"
+      - "{{ hermes_compose_dir }}/browser-cdp.conf:/etc/nginx/conf.d/browser-cdp.conf:ro"
+      - "{{ hermes_compose_dir }}/browser-profile-init.sh:/custom-cont-init.d/10-browser-profile-locks:ro"
+    secrets:
+      - hermes_browser_password
+    shm_size: 1gb
+    mem_limit: 2048m
+    cpus: 2.0
+    pids_limit: 512
+    stop_grace_period: 30s
+
+secrets:
+  hermes_browser_password:
+    file: "{{ hermes_browser_secret_dir }}/browser-password"

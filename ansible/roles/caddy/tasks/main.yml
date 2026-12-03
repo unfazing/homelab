@@ -13,6 +13,8 @@
       - caddy_adguard_upstream == 'http://' ~ hostvars[groups['access'][0]].ansible_host ~ ':3000'
       - caddy_hermes_hostname == 'hermes.home.' ~ caddy_domain
       - caddy_hermes_upstream == 'http://' ~ hostvars[groups['agents'][0]].ansible_host ~ ':9119'
+      - caddy_hermes_browser_hostname == 'browser.hermes.home.' ~ caddy_domain
+      - caddy_hermes_browser_upstream == 'http://' ~ hostvars[groups['agents'][0]].ansible_host ~ ':3000'
       - caddy_inkling_hostname == 'inkling.home.' ~ caddy_domain
       - caddy_inkling_upstream == 'http://192.168.1.9:3000'
       - caddy_inkling_address == '192.168.1.104'
@@ -335,6 +337,28 @@
   retries: 12
   delay: 5
   until: caddy_adguard_production_health.rc == 0
+  changed_when: false
+  when:
+    - not ansible_check_mode
+    - caddy_acme_environment == 'production'
+
+- name: Verify the production browser desktop route reaches its authentication gate
+  ansible.builtin.command:
+    argv:
+      - curl
+      - --silent
+      - --show-error
+      - --output
+      - /dev/null
+      - --write-out
+      - "%{http_code}"
+      - --resolve
+      - "{{ caddy_hermes_browser_hostname }}:443:{{ caddy_bind_address }}"
+      - "https://{{ caddy_hermes_browser_hostname }}/"
+  register: caddy_browser_production_health
+  retries: 12
+  delay: 5
+  until: caddy_browser_production_health.rc == 0 and caddy_browser_production_health.stdout == '401'
   changed_when: false
   when:
     - not ansible_check_mode

@@ -4,8 +4,15 @@ hermes_image: "homelab/hermes-agent:0.22.5-security-20261025"
 hermes_compose_dir: /opt/homelab/hermes
 hermes_data_dir: /srv/homelab/hermes
 hermes_dashboard_secret_file: ""
+hermes_browser_secret_file: ""
 hermes_domain: ""
 hermes_dashboard_address: "{{ ansible_host }}"
 hermes_dashboard_port: 9119
+hermes_browser_desktop_port: 3000
+hermes_browser_cdp_port: 9222
+hermes_browser_image: "ghcr.io/linuxserver/chromium:version-7b8e918f@sha256:7179254a8e3e84e18785e0442f5d6731c2494c634005f30da6918b6c01822cea"
+hermes_browser_profile_dir: "{{ hermes_data_dir }}/browser"
+hermes_browser_secret_dir: /etc/homelab/hermes
+hermes_browser_profiles: [default, shopper]
 hermes_proxy_address: "{{ hostvars[groups['services'][0]].ansible_host }}"
 hermes_dns_address: "{{ hostvars[groups['access'][0]].ansible_host }}"
