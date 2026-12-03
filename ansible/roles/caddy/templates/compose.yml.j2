@@ -12,6 +12,9 @@ services:
       io.homelab.caddyfile-checksum: "{{ lookup('ansible.builtin.template', 'Caddyfile.j2') | hash('sha256') }}"
     ports:
       - "{{ caddy_bind_address }}:443:443/tcp"
+{% for listener in caddy_application_listeners %}
+      - "{{ listener.address }}:443:{{ listener.port }}/tcp"
+{% endfor %}
     networks:
       proxy: {}
 {% if caddy_homepage_enabled %}

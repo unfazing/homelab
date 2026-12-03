@@ -23,6 +23,21 @@ caddy_hermes_hostname: "hermes.home.{{ caddy_domain }}"
 caddy_hermes_upstream: "http://{{ hostvars[groups['agents'][0]].ansible_host }}:9119"
 caddy_inkling_hostname: "inkling.home.{{ caddy_domain }}"
 caddy_inkling_upstream: http://192.168.1.9:3000
+caddy_inkling_address: 192.168.1.104
+caddy_gitea_address: 192.168.1.105
+caddy_application_listeners:
+  - name: inkling
+    address: "{{ caddy_inkling_address }}"
+    port: 8443
+    hostname: "{{ caddy_inkling_hostname }}"
+    upstream: "{{ caddy_inkling_upstream }}"
+    denied_hostname: "{{ caddy_gitea_hostname }}"
+  - name: gitea
+    address: "{{ caddy_gitea_address }}"
+    port: 8444
+    hostname: "{{ caddy_gitea_hostname }}"
+    upstream: "{{ caddy_gitea_upstream }}"
+    denied_hostname: "{{ caddy_inkling_hostname }}"
 caddy_homepage_enabled: true
 caddy_storage_enabled: true
 caddy_s3_hostname: "s3.home.{{ caddy_domain }}"

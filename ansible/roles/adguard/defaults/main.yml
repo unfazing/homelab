@@ -13,6 +13,8 @@ adguard_admin_address: "{{ adguard_dns_address }}"
 adguard_admin_port: 3000
 adguard_proxy_address: "{{ hostvars[groups['services'][0]].ansible_host }}"
 adguard_gitea_address: "{{ hostvars[groups['services'][0]].ansible_host }}"
+adguard_wg_easy_dns_source: 172.30.91.2
+adguard_gitea_vpn_address: 192.168.1.105
 
 # Non-secret policy transcribed from the existing 192.168.1.9 resolver.
 # Admin credentials and query history are intentionally not copied.
@@ -35,7 +37,9 @@ adguard_policy:
   filtering:
     enabled: true
     interval: 24
-    user_rules: []
+    user_rules:
+      - '||gitea.home.{{ adguard_domain }}^$client={{ adguard_wg_easy_dns_source }},dnsrewrite=NOERROR;A;{{ adguard_gitea_vpn_address }}'
+      - '||gitea.home.{{ adguard_domain }}^$client=~{{ adguard_wg_easy_dns_source }},dnsrewrite=NOERROR;A;{{ adguard_gitea_address }}'
   filters:
     - name: AdGuard DNS filter
       url: https://adguardteam.github.io/HostlistsRegistry/assets/filter_1.txt
@@ -55,12 +59,10 @@ adguard_policy:
   rewrites:
     - domain: "adguard.home.{{ adguard_domain }}"
       answer: "{{ adguard_proxy_address }}"
-    - domain: "gitea.home.{{ adguard_domain }}"
-      answer: "{{ adguard_gitea_address }}"
     - domain: "hermes.home.{{ adguard_domain }}"
       answer: "{{ adguard_proxy_address }}"
     - domain: "inkling.home.{{ adguard_domain }}"
-      answer: "{{ adguard_proxy_address }}"
+      answer: "192.168.1.104"
     - domain: "dashboard.home.{{ adguard_domain }}"
       answer: "{{ adguard_proxy_address }}"
     - domain: "wireguard.home.{{ adguard_domain }}"

@@ -66,6 +66,23 @@
 	}
 }
 
+# Separate sockets let wg-easy grant HTTPS access one app at a time.
+{% for listener in caddy_application_listeners %}
+https://*.home.{{ caddy_domain }}:{{ listener.port }} {
+	tls {
+		dns cloudflare {env.CF_API_TOKEN}
+		resolvers 1.1.1.1 1.0.0.1
+	}
+	@app host {{ listener.hostname }}
+	handle @app {
+		reverse_proxy {{ listener.upstream }}
+	}
+	handle {
+		respond "Unknown private service" 404
+	}
+}
+{% endfor %}
+
 {% if caddy_homepage_enabled %}
 # Only the dedicated internal network can reach this listener. No admin writes.
 http://{{ homepage_proxy_caddy_ip }}:2020 {

@@ -1,9 +1,9 @@
 # WireGuard per-client access
 
 Current service: wg-easy 15.5.0 on `lab-access-01` (`192.168.1.100`).
-The router still forwards the public VPN endpoint to legacy `.9` until cutover.
-The [legacy host procedure](../history/2026-10-27-wireguard-migration/legacy-peer-access.md)
-is historical; do not apply those host commands to the container deployment.
+Use the VPN endpoint that reaches wg-easy on `.100`. The
+[legacy host procedure](../history/2026-10-27-wireguard-migration/legacy-peer-access.md)
+applies only to the old VPN on `.9`.
 
 ## Native firewall and ownership
 
@@ -23,27 +23,29 @@ IPs, then the default routes. A full-tunnel client with an empty firewall list
 therefore has broad access. Set an explicit list for every restricted client.
 Disabling native filtering makes tunnel forwarding fail closed in this deployment.
 
-## Gareth: Inkling and DNS only
+## Gareth: Inkling, Gitea web and DNS
 
 1. Open [the dashboard](https://wireguard.home.donk.live), sign in as `admin`,
    and confirm the global firewall toggle above is enabled.
 2. Edit **gareth**; confirm its tunnel address is `10.115.145.7`.
-3. Under **Firewall Allowed IPs**, add these three entries and save:
+3. Under **Firewall Allowed IPs**, use these four entries:
 
 ```text
-192.168.1.9:3000/tcp
+192.168.1.104:443/tcp
+192.168.1.105:443/tcp
 192.168.1.100:53/tcp
 192.168.1.100:53/udp
 ```
 
-These entries are already applied. Everything else forwarded from that peer is
-blocked, including SSH, other LAN hosts, Caddy `.101:443` and internet egress.
-Do not enter bare `.9` or `.100` here: that would allow every port on those hosts.
+Replace the previous `.9:3000/tcp` grant. Everything else forwarded from that
+peer is blocked, including direct access to red, Git SSH, shared Caddy `.101:443`
+and internet egress. Use port-specific entries to avoid allowing every port.
 
 Keep the separate **Allowed IPs** routing field as:
 
 ```text
-192.168.1.9/32
+192.168.1.104/32
+192.168.1.105/32
 192.168.1.100/32
 ```
 
@@ -53,12 +55,18 @@ a client can change them. Do not put `:port/protocol` syntax in the routing fiel
 Firewall edits apply server-side without downloading a new client profile;
 changed client routes/DNS require changing that device's profile.
 
-This policy permits direct Inkling HTTP at `http://192.168.1.9:3000`, not
-`https://inkling.home.donk.live`, which enters the shared Caddy listener at
-`.101:443`. Granting that shared IP/port alone would expose every Caddy hostname
-at the network layer. Design a separate listener or proxy identity policy before
-promising one-application HTTPS access. Bridge NAT hides peer addresses from
-LAN services, so a downstream source-IP rule cannot identify Gareth.
+AdGuard resolves `inkling.home.donk.live` to the dedicated Caddy listener
+`.104:443`. It serves only Inkling and proxies to `.9:3000`. Shared Caddy
+`.101:443` serves other applications. Bridge NAT hides peer addresses from
+LAN services, so the allowlist is enforced in wg-easy before NAT.
+
+AdGuard answers `gitea.home.donk.live` with the Gitea-only listener
+`.105:443` for queries from the wg-easy bridge at `172.30.91.2`. Other
+clients receive `.101`, preserving the runner's existing Gitea path.
+Gitea's own login and repository permissions govern what Gareth can see.
+
+After saving, Gareth must update AllowedIPs on his device. An existing profile
+can be edited in place, keeping the same keys and DNS.
 
 ## Adding another restricted person
 
@@ -97,6 +105,9 @@ a forbidden port on each allowed host, another LAN host, public internet and
 private HTTPS names. Test an unrestricted owner too. Repeat after container
 restart and, during a maintenance window, guest reboot. Home Wi-Fi and external
 mobile data are separate tests. DNS success does not prove an HTTPS grant.
+For Gareth, open `https://inkling.home.donk.live` and
+`https://gitea.home.donk.live`. Confirm that direct access to
+`.9:3000`, shared `.101:443`, Git SSH and other private sites fails over the VPN.
 The current server transports IPv4 only; full-tunnel clients must capture or
 disable IPv6 so it cannot bypass the VPN.
 

@@ -15,6 +15,8 @@
       - caddy_hermes_upstream == 'http://' ~ hostvars[groups['agents'][0]].ansible_host ~ ':9119'
       - caddy_inkling_hostname == 'inkling.home.' ~ caddy_domain
       - caddy_inkling_upstream == 'http://192.168.1.9:3000'
+      - caddy_inkling_address == '192.168.1.104'
+      - caddy_gitea_address == '192.168.1.105'
       - not caddy_storage_enabled or caddy_s3_hostname == 's3.home.' ~ caddy_domain
       - not caddy_storage_enabled or caddy_garage_hostname == 'garage.home.' ~ caddy_domain
       - not caddy_storage_enabled or caddy_s3_upstream == 'http://192.168.1.9:3900'
@@ -26,6 +28,52 @@
     fail_msg: "Caddy requires pinned components, a valid private namespace, ACME credentials, a static bind address, and its persistent dataset."
     quiet: true
   no_log: true
+
+- name: Reserve the app listener addresses alongside the Cloud-Init address
+  ansible.builtin.copy:
+    dest: "/etc/netplan/60-homelab-{{ item.name }}.yaml"
+    owner: root
+    group: root
+    mode: "0600"
+    content: |
+      network:
+        version: 2
+        ethernets:
+          {{ ansible_facts.default_ipv4.interface }}:
+            addresses:
+              - {{ item.address }}/32
+  loop: "{{ caddy_application_listeners }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: caddy_application_netplan
+
+- name: Validate merged Netplan configuration
+  ansible.builtin.command: netplan generate
+  changed_when: false
+  when: not ansible_check_mode and caddy_application_netplan.changed
+
+- name: Read the listener interface addresses
+  ansible.builtin.command:
+    argv: [ip, -j, -4, address, show, dev, "{{ ansible_facts.default_ipv4.interface }}"]
+  register: caddy_interface_addresses
+  changed_when: false
+  check_mode: false
+
+- name: Activate missing secondary addresses without reconfiguring the existing interface
+  ansible.builtin.command:
+    argv:
+      - ip
+      - address
+      - replace
+      - "{{ item.address }}/32"
+      - dev
+      - "{{ ansible_facts.default_ipv4.interface }}"
+  loop: "{{ caddy_application_listeners }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when:
+    - not ansible_check_mode
+    - item.address not in ((caddy_interface_addresses.stdout | from_json)[0].addr_info | map(attribute='local') | list)
 
 - name: Verify that the ACME token can read exactly the configured active zone
   ansible.builtin.uri:
@@ -288,6 +336,31 @@
   delay: 5
   until: caddy_adguard_production_health.rc == 0
   changed_when: false
+  when:
+    - not ansible_check_mode
+    - caddy_acme_environment == 'production'
+
+- name: Verify each dedicated Caddy listener denies the other app
+  ansible.builtin.command:
+    argv:
+      - curl
+      - --silent
+      - --show-error
+      - --max-time
+      - "10"
+      - --output
+      - /dev/null
+      - --write-out
+      - "%{http_code}"
+      - --resolve
+      - "{{ item.denied_hostname }}:443:{{ item.address }}"
+      - "https://{{ item.denied_hostname }}/"
+  loop: "{{ caddy_application_listeners }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: caddy_application_isolation
+  changed_when: false
+  failed_when: caddy_application_isolation.rc != 0 or caddy_application_isolation.stdout != '404'
   when:
     - not ansible_check_mode
     - caddy_acme_environment == 'production'

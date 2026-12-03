@@ -21,7 +21,7 @@ assert_equal 'blocked domain' '0.0.0.0' "$(answer "$resolver" doubleclick.net)"
 assert_equal 'private Gitea rewrite' '192.168.1.101' "$(answer "$resolver" "gitea.home.$domain")"
 assert_equal 'private AdGuard HTTPS rewrite' '192.168.1.101' "$(answer "$resolver" "adguard.home.$domain")"
 assert_equal 'private Hermes rewrite' '192.168.1.101' "$(answer "$resolver" "hermes.home.$domain")"
-assert_equal 'private Inkling rewrite' '192.168.1.101' "$(answer "$resolver" "inkling.home.$domain")"
+assert_equal 'private Inkling rewrite' '192.168.1.104' "$(answer "$resolver" "inkling.home.$domain")"
 assert_equal 'private Homepage rewrite' '192.168.1.101' "$(answer "$resolver" "dashboard.home.$domain")"
 
 public_answer="$(answer "$resolver" example.org)"

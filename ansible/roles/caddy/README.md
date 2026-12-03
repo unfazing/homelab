@@ -20,11 +20,16 @@ and guest-local traffic; the HTTPS route itself has no client certificate or
 client-IP allowlist, and AdGuard still requires its own login. The hostname is
 published only by the replacement `.100` resolver until client DNS cutover.
 
-The explicit `inkling.home.<domain>` route proxies to the legacy
-`192.168.1.9:3000` HTTP backend. Its private DNS answer is Caddy's `.101`
-address, not the backend's `.9` address. The legacy backend currently responds
-at `/sources`; if it stops, the route can return a proxy error. Caddy does not
-deploy or authenticate that service, and the backend is not managed by this
-repository.
+Private DNS points `inkling.home.<domain>` to `192.168.1.104`. The Caddy
+role persists that secondary address with Netplan and maps `.104:443/tcp`
+to the container's dedicated HTTPS port `8443`. The listener reuses the
+wildcard certificate, proxies Inkling to `192.168.1.9:3000`, and returns
+404 for other private hosts. The shared `.101:443` listener retains Inkling
+for cached answers and Homepage probes. The application is managed separately.
+
+The Gitea-only listener maps `192.168.1.105:443/tcp` to container port
+`8444`. It proxies only the Gitea hostname to the existing backend. AdGuard
+returns the dedicated address to wg-easy clients and keeps `.101` for
+ordinary LAN clients, including the runner.
 
 Staging and production ACME state use separate directories below `/srv/homelab/reverse-proxy`. Use `task apps:caddy:check-production` to preview changes to the live route without swapping to an untrusted staging certificate. Production deployment requires a separate explicit confirmation.
