@@ -12,3 +12,8 @@
     name: qemu-guest-agent
     enabled: true
     state: started
+
+- name: Converge approved administrator keys on Terraform-managed VMs
+  ansible.builtin.include_role:
+    name: vm-admin-ssh
+  when: homelab_managed_vm | default(false) | bool

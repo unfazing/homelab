@@ -47,6 +47,7 @@ tasks:
       - >-
         ansible-playbook --syntax-check -i "{{.INVENTORY}}"
         -e "hermes_dashboard_secret_file=/tmp/hermes-syntax-placeholder"
+        -e "hermes_browser_secret_file=/tmp/hermes-browser-syntax-placeholder"
         ansible/playbooks/hermes.yml
       - ansible-playbook --syntax-check -i "{{.INVENTORY}}" ansible/playbooks/hermes-git.yml
       - ansible-playbook --syntax-check -i "{{.INVENTORY}}" ansible/playbooks/homepage.yml
@@ -72,3 +73,11 @@ tasks:
     cmds:
       - mkdir -p "{{.LOCAL_TEMP}}"
       - ansible-playbook --diff -i "{{.INVENTORY}}" ansible/playbooks/common.yml
+
+  ssh-keys:
+    desc: Add approved administrator public keys to Terraform VMs without restarting services
+    deps: [inventory]
+    cmds:
+      - mkdir -p "{{.LOCAL_TEMP}}"
+      - ansible-playbook --syntax-check -i "{{.INVENTORY}}" ansible/playbooks/vm-ssh-keys.yml
+      - ansible-playbook -i "{{.INVENTORY}}" ansible/playbooks/vm-ssh-keys.yml

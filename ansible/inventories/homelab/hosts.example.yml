@@ -7,6 +7,7 @@ all:
     access:
       hosts:
         lab-access-01:
+          homelab_managed_vm: true
           ansible_host: 10.73.20.10
           homelab_virtiofs_mounts:
             - tag: homelab-adguard
@@ -14,6 +15,7 @@ all:
     services:
       hosts:
         lab-services-01:
+          homelab_managed_vm: true
           ansible_host: 10.73.30.10
           homelab_virtiofs_mounts:
             - tag: homelab-gitea
@@ -27,6 +29,7 @@ all:
     agents:
       hosts:
         lab-agents-01:
+          homelab_managed_vm: true
           ansible_host: 10.73.40.10
           homelab_virtiofs_mounts:
             - tag: homelab-hermes

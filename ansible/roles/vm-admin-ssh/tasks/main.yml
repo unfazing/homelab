@@ -1,0 +1,98 @@
+---
+- name: Restrict administrator key enrollment to a Terraform-managed guest
+  ansible.builtin.assert:
+    that:
+      - homelab_managed_vm | default(false) | bool
+      - vm_admin_ssh_user == ansible_user
+      - vm_admin_ssh_user != 'root'
+    fail_msg: Use the Terraform-generated VM inventory; physical hosts are outside this grant.
+    quiet: true
+
+- name: Read the shared approved public-key list
+  ansible.builtin.set_fact:
+    vm_admin_ssh_keys: "{{ lookup('ansible.builtin.file', vm_admin_ssh_public_key_file).splitlines() | map('trim') | reject('equalto', '') | reject('match', '^#') | unique | list }}"
+
+- name: Require plain supported OpenSSH public keys
+  ansible.builtin.assert:
+    that:
+      - vm_admin_ssh_keys | length > 0
+      - "vm_admin_ssh_keys | select('match', '^ssh-ed25519 [A-Za-z0-9+/=]+(?: .*)?$') | list | length == vm_admin_ssh_keys | length"
+    quiet: true
+
+- name: Validate each public key with OpenSSH on the controller
+  ansible.builtin.command:
+    argv: [ssh-keygen, -l, -f, /dev/stdin]
+    stdin: "{{ item }}"
+  loop: "{{ vm_admin_ssh_keys }}"
+  delegate_to: localhost
+  become: false
+  run_once: true
+  changed_when: false
+  check_mode: false
+
+- name: Read the existing administrator account without changing it
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ vm_admin_ssh_user }}"
+
+- name: Locate the existing administrator SSH directory
+  ansible.builtin.set_fact:
+    vm_admin_ssh_home: "{{ ansible_facts.getent_passwd[vm_admin_ssh_user][4] }}"
+    vm_admin_ssh_gid: "{{ ansible_facts.getent_passwd[vm_admin_ssh_user][2] }}"
+
+- name: Refuse a privileged or unexpected account destination
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.getent_passwd[vm_admin_ssh_user][1] | int > 0
+      - vm_admin_ssh_home is match('^/home/[^/]+$')
+    quiet: true
+
+- name: Inspect SSH state before writing
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    follow: false
+  loop:
+    - "{{ vm_admin_ssh_home }}/.ssh"
+    - "{{ vm_admin_ssh_home }}/.ssh/authorized_keys"
+  register: vm_admin_ssh_paths
+
+- name: Refuse linked or unexpected SSH state
+  ansible.builtin.assert:
+    that:
+      - not item.stat.exists or not item.stat.islnk | default(false)
+      - not item.stat.exists or item.stat.isdir | default(false) or item.stat.isreg | default(false)
+    quiet: true
+  loop: "{{ vm_admin_ssh_paths.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Ensure a private existing-user SSH directory
+  ansible.builtin.file:
+    path: "{{ vm_admin_ssh_home }}/.ssh"
+    state: directory
+    owner: "{{ vm_admin_ssh_user }}"
+    group: "{{ vm_admin_ssh_gid }}"
+    mode: '0700'
+    follow: false
+
+- name: Read existing authorized keys without replacing them
+  ansible.builtin.slurp:
+    src: "{{ vm_admin_ssh_home }}/.ssh/authorized_keys"
+  register: vm_admin_ssh_existing
+  when: vm_admin_ssh_paths.results[1].stat.exists
+
+- name: Add only missing keys and retain all existing entries and options
+  ansible.builtin.lineinfile:
+    path: "{{ vm_admin_ssh_home }}/.ssh/authorized_keys"
+    create: true
+    owner: "{{ vm_admin_ssh_user }}"
+    group: "{{ vm_admin_ssh_gid }}"
+    mode: '0600'
+    line: "{{ item }}"
+    state: present
+  loop: "{{ vm_admin_ssh_keys }}"
+  when: >-
+    (vm_admin_ssh_existing.content | default('') | b64decode).splitlines()
+    | reject('match', '^\s*#')
+    | select('search', '(^|\s)' ~ (item.split()[0] | regex_escape) ~ '\s+' ~ (item.split()[1] | regex_escape) ~ '(\s|$)')
+    | list | length == 0

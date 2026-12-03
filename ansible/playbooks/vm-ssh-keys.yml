@@ -1,0 +1,7 @@
+---
+- name: Add approved SSH administrator keys without restarting guests or services
+  hosts: all
+  become: true
+  gather_facts: false
+  roles:
+    - vm-admin-ssh

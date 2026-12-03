@@ -38,6 +38,7 @@ terraform -chdir="$terraform_dir" output -json ansible_inventory |
                     reduce ($machines | to_entries[]) as $machine ({};
                       if ($machine.value.ansible_groups | index($group)) then
                         .[$machine.key] = {
+                          "homelab_managed_vm": true,
                           "ansible_host": $machine.value.ansible_host,
                           "ansible_port": $machine.value.ansible_port,
                           "ansible_user": $machine.value.ansible_user,

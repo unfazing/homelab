@@ -53,3 +53,14 @@ terraform -chdir=terraform output -json ansible_inventory
 The equivalent operator commands are `task infra:init`, `task infra:validate`, `task infra:plan`, `task infra:apply`, and `task infra:output`. Apply remains interactive and refuses to start without the static-range confirmation variable.
 
 The final output is consumed by `task config:inventory`, which atomically writes ignored `.generated/ansible/hosts.json`. Continue with [the Ansible guide](/Users/lian/dev/homelab/ansible/README.md) only after Terraform apply and inventory generation succeed.
+
+## Administrator public keys
+
+`keys/keys.pub` contains one approved public key per line. The VM module converts
+that file to cloud-init's key list; blank lines and `#` comments are ignored. The
+existing singular string input remains compatible with image/storage verification
+callers that supply one temporary key.
+
+Cloud-init bootstraps new clones. Updating its seed is not the live guest key-update
+mechanism: use `task config:ssh-keys` to add keys to existing VMs with Ansible and no
+reboot, service restart or Terraform apply. Both paths default to this same file.

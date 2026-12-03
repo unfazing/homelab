@@ -16,7 +16,7 @@ variable "pm_api_token_secret" {
 
 variable "ssh_public_key_file" {
   type        = string
-  description = "Path to the SSH public key file injected into deployed VMs."
+  description = "Path to approved administrator SSH public keys, one per line, shared with Ansible live enrollment."
   default     = "./keys/keys.pub"
 }
 

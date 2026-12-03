@@ -76,7 +76,10 @@ resource "proxmox_virtual_environment_vm" "this" {
     }
 
     user_account {
-      keys     = [var.ssh_public_key]
+      keys = [
+        for key in split("\n", var.ssh_public_key) : trimspace(key)
+        if trimspace(key) != "" && !startswith(trimspace(key), "#")
+      ]
       password = var.debug_password
       username = var.cloud_init_user
     }

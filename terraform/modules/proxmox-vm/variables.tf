@@ -99,7 +99,7 @@ variable "debug_password" {
 
 variable "ssh_public_key" {
   type        = string
-  description = "SSH public key injected by cloud-init."
+  description = "SSH public keys injected by cloud-init, one per line; blank lines and # comments are ignored."
 }
 
 variable "virtiofs_mappings" {

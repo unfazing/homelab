@@ -51,3 +51,22 @@ task apps:gitea:credentials
 - AdGuard, Nextcloud, Vaultwarden, and Hermes remain excluded from `site.yml` until their pinned images, ports, data mounts, and secret handling are approved. Gitea uses its dedicated playbook and Task commands.
 - The shared services VM is one trust and failure boundary; each application still requires a separate Compose project, network, secrets, and ZFS-backed dataset.
 - The example access variables are documentation, not deployable secrets.
+
+## VM administrator SSH keys
+
+`terraform/keys/keys.pub` lists the approved Ed25519 public keys, one per line.
+Terraform's VM module parses the list for cloud-init bootstrap of future clones.
+For running VMs, use `task config:ssh-keys`: it generates the Terraform VM inventory
+and runs only `roles/vm-admin-ssh` against each VM's existing administrator (`user`).
+The common baseline also includes this role for hosts marked `homelab_managed_vm`.
+Physical red and Proxmox are outside this enrollment.
+
+The role validates each key with OpenSSH, appends missing identities and preserves
+existing entries, comments and restrictions. It does not create accounts, restart
+SSH/applications, reboot VMs or run Terraform apply. File permissions stay 0700 for
+`.ssh` and 0600 for `authorized_keys`. A second run should report no changes.
+
+For another device, add only its public key to the shared file and rerun the Task.
+Do not supply a private key. Removing a line does not revoke a key already present
+on a VM; perform revocation explicitly. If Terraform's `ssh_public_key_file` is
+overridden, set Ansible's `vm_admin_ssh_public_key_file` to the same controller file.
