@@ -20,6 +20,8 @@ resource "proxmox_virtual_environment_vm" "this" {
 
   started = true
   on_boot = var.start_at_node_boot
+  # Live guest convergence is separate; maintenance requiring shutdown is explicit.
+  reboot_after_update = false
 
   cpu {
     cores   = var.cpu_cores
@@ -67,6 +69,13 @@ resource "proxmox_virtual_environment_vm" "this" {
   initialization {
     datastore_id = var.disk_storage
     interface    = "ide2"
+
+    dynamic "dns" {
+      for_each = length(var.dns_servers) > 0 ? [var.dns_servers] : []
+      content {
+        servers = dns.value
+      }
+    }
 
     ip_config {
       ipv4 {

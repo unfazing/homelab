@@ -1,0 +1,39 @@
+---
+- name: Read shared Terraform guest networking intent
+  ansible.builtin.set_fact:
+    guest_network_source: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../../terraform/deployment.tfvars.json') | from_json }}"
+
+- name: Require the expected static Terraform guest and explicit resolver list
+  ansible.builtin.assert:
+    that:
+      - homelab_managed_vm | default(false) | bool
+      - inventory_hostname in guest_network_source.vms
+      - guest_network_source.vms[inventory_hostname].ansible_host == ansible_host
+      - guest_network_source.vms[inventory_hostname].ipv4_address.split('/')[0] == ansible_host
+      - guest_network_source.vms[inventory_hostname].ipv4_gateway | length > 0
+      - guest_network_source.dns_servers | length > 0
+    quiet: true
+
+- name: Preserve established guest SSH host identity when cloud-init seeds change
+  ansible.builtin.copy:
+    dest: /etc/cloud/cloud.cfg.d/90-homelab-host-identity.cfg
+    content: "# Preserve this bootstrapped guest's host identity on later seed updates.\nssh_deletekeys: false\n"
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Install the validated guest networking converger
+  ansible.builtin.copy:
+    src: configure.py
+    dest: /usr/local/sbin/homelab-guest-network
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Converge persistent Netplan and live routing without restarting interfaces
+  ansible.builtin.command:
+    argv: [/usr/bin/python3, /usr/local/sbin/homelab-guest-network]
+    stdin: "{{ {'address': guest_network_source.vms[inventory_hostname].ipv4_address, 'gateway': guest_network_source.vms[inventory_hostname].ipv4_gateway, 'dns': guest_network_source.dns_servers} | to_json }}"
+  register: guest_network_result
+  changed_when: (guest_network_result.stdout | from_json).changed
+  when: not ansible_check_mode

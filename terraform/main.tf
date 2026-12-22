@@ -29,6 +29,7 @@ module "vm" {
   mac_address     = each.value.mac_address
   ipv4_address    = each.value.ipv4_address
   ipv4_gateway    = each.value.ipv4_gateway
+  dns_servers     = var.dns_servers
   cloud_init_user = var.cloud_init_user
   debug_password  = var.debug_password
   ssh_public_key  = local.ssh_public_key

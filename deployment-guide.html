@@ -110,7 +110,7 @@
 
     <section id="infrastructure">
       <h2>4. Plan and apply the VM topology</h2>
-      <p class="section-intro">Confirm the F620 DHCP range ends at or below <code>192.168.1.99</code> before applying static VM addresses in <code>.100–.102</code>. Inspect the plan for replacements and dataset mapping changes.</p>
+      <p class="section-intro">Confirm OpenWrt DHCP uses <code>.20–.99</code>, excluding blue <code>.10</code> and static VM/listener addresses <code>.100–.105</code>. Inspect the plan for replacements and dataset mapping changes.</p>
       <div class="table-scroll"><table>
         <caption>Deploy the Proxmox VMs</caption>
         <colgroup><col class="command"><col class="outcome"><col class="how"><col class="trace"></colgroup>
@@ -171,6 +171,7 @@
 
     <section id="verify">
       <h2>7. Verify, then operate</h2>
+      <p class="note">After a gateway change, update <code>terraform/deployment.tfvars.json</code>, review/apply the seed changes, then run <code>task config:network</code> to converge live guest and blue routing without NIC/VM restarts. The provider cannot automatically reboot guests. Red remains DHCP; reserve <code>.9</code> before renewing its lease or rebooting it. OpenWrt currently uses gateway/DNS <code>.1</code>; private-name forwarding is a separate pending router change. Once routing works, the DDNS timer repairs the public endpoint; router port forwarding must independently target <code>.100:27272/udp</code>.</p>
       <div class="table-scroll"><table>
         <caption>Post-deployment checks and optional proof</caption>
         <colgroup><col class="command"><col class="outcome"><col class="how"><col class="trace"></colgroup>

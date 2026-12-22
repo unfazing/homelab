@@ -33,6 +33,12 @@ variable "cloud_init_user" {
   default     = "user"
 }
 
+variable "dns_servers" {
+  type        = list(string)
+  description = "Guest host resolvers, shared with live Ansible network convergence."
+  default     = []
+}
+
 variable "vms" {
   description = "VM definitions keyed by deployed VM name."
   type = map(object({

@@ -206,14 +206,14 @@
 
     <section aria-labelledby="live-title">
       <h2 id="live-title">Deployed today</h2>
-      <p>Three Proxmox VMs run on the current flat <code>192.168.1.0/24</code> LAN. wg-easy is staged on <code>.100</code> with the existing identity and four peers; the public router forward still serves native WireGuard on <code>.9</code>. VLANs and a fourth CI VM remain targets.</p>
+      <p>Three Proxmox VMs run on the current flat <code>192.168.1.0/24</code> LAN. wg-easy serves the existing identity and four peers on <code>.100</code>. OpenWrt’s WAN UDP forward points to this VM, and the operator reconfirmed VPN service on 23 December. VLANs and a fourth CI VM remain targets.</p>
       <p><strong>Infrastructure source:</strong> private <a href="https://gitea.home.donk.live/lab-agents-org/homelab">lab-agents-org/homelab</a>, transferred into the organization on 29 October. <code>Owners</code> retains administration; <code>InfrastructureReaders</code> grants <code>lab-agent</code> code/documentation read access to this repository only, added 1 November. No infrastructure pushes, other feature grants or organization-repository creation. Repository Actions stays disabled. Internal topology/configuration are visible to Hermes; credentials, generated state and application data stay outside Git. GitHub <code>origin</code> is retained; publishing does not mirror or deploy automatically.</p>
       <div class="table-wrap">
         <table>
           <thead><tr><th>Service</th><th>State</th><th>Runs on</th><th>Private entry point</th><th>Durable state</th></tr></thead>
           <tbody>
             <tr><td>Legacy WireGuard + AdGuard host</td><td><span class="status migration">VPN active; DNS unresponsive</span></td><td><code>192.168.1.9</code></td><td>Existing public VPN; external client acceptance pending</td><td>Outside the new IaC deployment; protected identity exported</td></tr>
-            <tr><td>wg-easy</td><td><span class="status migration">Deployed · cutover pending</span></td><td><code>lab-access-01 · .100</code></td><td><code>https://wireguard.home.&lt;domain&gt;</code>; LAN-test UDP 27272</td><td><code>homelab-wireguard</code> ZFS dataset</td></tr>
+            <tr><td>wg-easy</td><td><span class="status live">Live · owner verified</span></td><td><code>lab-access-01 · .100</code></td><td><code>https://wireguard.home.&lt;domain&gt;</code>; WAN UDP 27272</td><td><code>homelab-wireguard</code> ZFS dataset</td></tr>
             <tr><td>AdGuard Home</td><td><span class="status migration">Parallel trial</span></td><td><code>lab-access-01 · .100</code></td><td>DNS TCP/UDP 53; <code>https://adguard.home.&lt;domain&gt;</code></td><td><code>homelab-adguard</code> ZFS dataset</td></tr>
             <tr><td>Cloudflare DDNS</td><td><span class="status live">Live</span></td><td><code>lab-access-01 · .100</code></td><td>No client endpoint; updates the public VPN name</td><td>No application dataset; token on guest</td></tr>
             <tr><td>Caddy</td><td><span class="status live">Live</span></td><td><code>lab-services-01 · .101</code></td><td>Private HTTPS on TCP 443</td><td><code>homelab-reverse-proxy</code> certificate state</td></tr>
@@ -224,7 +224,7 @@
           </tbody>
         </table>
       </div>
-      <p class="muted">Homepage runs on <code>lab-services-01</code> with native password sessions behind Caddy HTTPS. Not deployed: <code>lab-runner-01</code>, Gitea Actions, n8n, Nextcloud, and Vaultwarden. Private names come from AdGuard at <code>.100</code>; VPN router cutover remains pending. Gitea HTTP is host-loopback-only; clients use Caddy HTTPS.</p>
+      <p class="muted">Homepage runs on <code>lab-services-01</code> with native password sessions behind Caddy HTTPS. Not deployed: <code>lab-runner-01</code>, Gitea Actions, n8n, Nextcloud, and Vaultwarden. Private names come from AdGuard at <code>.100</code>. OpenWrt forwards WAN UDP 27272 to wg-easy on the same VM. Gitea HTTP is host-loopback-only; clients use Caddy HTTPS.</p>
     </section>
 
     <nav class="tabs" role="tablist" aria-label="Architecture sections">
@@ -298,17 +298,18 @@
 
     <section id="network-panel" role="tabpanel" aria-labelledby="network-tab" hidden>
       <h2>Network</h2>
+      <p class="callout"><strong>D-094 · OpenWrt gateway · 12 December:</strong> Replace the retired <code>.254</code> gateway with <code>192.168.1.1</code>; keep the existing LAN and service addresses. OpenWrt DHCP uses <code>.20–.99</code>; the operator will reserve red at <code>.9</code>. The operator confirms WAN UDP 27272 forwards to <code>.100:27272</code>. Terraform owns new cloud-init gateway/DNS seeds; Ansible converges existing guest Netplan and runtime routing without restarting interfaces or workloads. Retain existing SSH host keys on subsequent cloud-init runs. Provider updates must not automatically reboot guests; offline changes require planned maintenance. The agent router-management block follows <code>.1</code>, retaining DNS access. VM host DNS stays on OpenWrt by operator choice; private <code>home.donk.live</code> forwarding to AdGuard is deferred. VPN clients still use AdGuard <code>.100</code>.</p>
       <div class="context-grid">
         <section>
           <h3>Current environment</h3>
           <dl class="context-list">
             <dt>ISP handoff</dt><dd>Singtel ZTE ZXHN F620 ONR</dd>
-            <dt>LAN</dt><dd><code>192.168.1.0/24</code> · gateway <code>192.168.1.254</code></dd>
+            <dt>LAN</dt><dd><code>192.168.1.0/24</code> · OpenWrt gateway <code>192.168.1.1</code> · DHCP <code>.20–.99</code></dd>
             <dt>Proxmox</dt><dd><code>eno1 → vmbr0</code> · host <code>192.168.1.10</code></dd>
-            <dt>Current access services</dt><dd>AdGuard, DDNS and staged wg-easy run on <code>lab-access-01</code> at <code>192.168.1.100</code>. Native WireGuard remains active on <code>.9</code> behind the unchanged public router forward. Its old DNS service did not answer the previous check.</dd>
+            <dt>Current access services</dt><dd>AdGuard, DDNS and wg-easy run on <code>lab-access-01</code> at <code>192.168.1.100</code>. OpenWrt forwards WAN UDP 27272 to <code>.100:27272</code>; the owner confirmed mobile-data VPN internet on 12 December. Legacy native WireGuard on <code>.9</code> is still running but is no longer the confirmed forward target.</dd>
             <dt>Switching</dt><dd>Old Wi-Fi router; VLAN support not assumed</dd>
-            <dt>DHCP limitation</dt><dd>The F620 misaddresses concurrent VM offers at Layer 2; do not use it for multi-clone acceptance</dd>
-            <dt>Temporary VMs</dt><dd>Three Terraform-managed guests run at static <code>192.168.1.100–102</code>; planned runner address <code>192.168.1.103</code> is also outside the F620 pool ending at <code>.99</code></dd>
+            <dt>DHCP</dt><dd>OpenWrt serves <code>.20–.99</code>; red <code>.9</code> remains DHCP with an operator-managed reservation pending confirmation. The former F620 clone-offer defect is historical; concurrent-clone acceptance has not been repeated.</dd>
+            <dt>Temporary VMs</dt><dd>Three Terraform-managed guests run at static <code>192.168.1.100–102</code>; planned runner address <code>192.168.1.103</code> is also outside the OpenWrt pool <code>.20–.99</code></dd>
           </dl>
         </section>
         <section>
@@ -327,7 +328,7 @@
 
       <h3>Current private application path · no VLANs yet</h3>
       <p class="callout"><strong>Operator dashboard:</strong> <code>dashboard.home.&lt;domain&gt;</code> resolves privately to Caddy at <code>.101</code> and requires its own login. Caddy reaches Homepage through the internal <code>172.30.90.0/29</code> Docker bridge; its private statistics listener exposes one GET path only. Homepage's AdGuard credential carries full DNS administration authority under D-082. Neither Homepage HTTP nor Caddy management ports are host-published; agents receive no dashboard credential.</p>
-      <p class="callout"><strong>Agent management boundary:</strong> Ansible-owned nftables rules on <code>lab-agents-01</code> block agent-initiated guest and container IPv4 connections to Proxmox <code>.10</code>, router management <code>.254</code> (DNS remains allowed), and legacy <code>.9</code> except approved SSH TCP 22 and Inkling TCP 3000. Blue also rejects new agent-source <code>.102</code> connections. Established return traffic remains allowed so administrators, including clients NATed through red, can still manage the agent VM. Rules persist before Docker starts and replace only their own tables; they never flush Docker or WireGuard rules. Gitea, AdGuard, provider and Telegram paths remain available. This is an interim address-based boundary; VLAN isolation and a complete IPv6 policy remain pending.</p>
+      <p class="callout"><strong>Agent management boundary:</strong> Ansible-owned nftables rules on <code>lab-agents-01</code> block agent-initiated guest and container IPv4 connections to Proxmox <code>.10</code>, router management <code>.1</code> (DNS remains allowed), and legacy <code>.9</code> except approved SSH TCP 22 and Inkling TCP 3000. Blue also rejects new agent-source <code>.102</code> connections. Established return traffic remains allowed so administrators, including clients NATed through red, can still manage the agent VM. Rules persist before Docker starts and replace only their own tables; they never flush Docker or WireGuard rules. Gitea, AdGuard, provider and Telegram paths remain available. This is an interim address-based boundary; VLAN isolation and a complete IPv6 policy remain pending.</p>
       <figure>
         <div class="diagram-scroll">
         <svg viewBox="0 0 1100 470" role="img" aria-labelledby="current-path-title current-path-desc">
@@ -370,7 +371,7 @@
           <path d="M650 330 H750" fill="none" stroke="var(--muted)" stroke-width="2" marker-end="url(#current-path-arrow)"></path>
           <text class="eyebrow" x="656" y="317">PROXY</text>
 
-          <text class="small" x="40" y="437">Router/VPN DNS cutover pending; .9 DNS unresponsive. The .100 resolver is live; no VLAN policy is active.</text>
+          <text class="small" x="40" y="437">VPN edge .100 verified; household DNS and router private-name forwarding remain separate. Guest VLAN migration is pending.</text>
         </svg>
         </div>
         <figcaption>DNS gives the client Caddy's private address; the client—not AdGuard—then makes the HTTPS request. Guest firewall rules admit AdGuard and Hermes HTTP backend traffic sourced from Caddy's VM; this is not strong isolation against spoofing on the flat LAN.</figcaption>
@@ -750,16 +751,16 @@
         <dt>Administration and isolation</dt><dd><code>https://wireguard.home.&lt;domain&gt;</code> uses native login behind Caddy. Host TCP 51821 admits only Caddy <code>.101</code> and guest-local bootstrap. Container caps are NET_ADMIN/NET_RAW; no host network/socket, module mount or SYS_MODULE. Guest-loaded WireGuard/netfilter modules persist for boot.</dd>
         <dt>Defaults and data</dt><dd>Tunnel <code>10.115.145.0/24</code>, external Endpoint <code>donk.live:27272</code>, DNS <code>.100</code>. Existing four clients retain original identities and saved routes; they are current runtime state, not an install fixture. Native administrators can export/impersonate client identities. Recover keys/policies through a separate durable-state restore; protected old exports remain outside Git and are not installation inputs.</dd>
         <dt>Routing and IPv6</dt><dd>Scoped container/bridge NAT avoids LAN return routes but hides peer addresses from LAN/AdGuard services. Enforce client policy before translation in the VPN namespace. The later VLAN/router design can restore routed visibility. Server IPv6 transport is disabled; full-tunnel clients must capture or disable IPv6 to prevent bypass.</dd>
-        <dt>Router cutover · pending</dt><dd>Public UDP <code>27272</code> still targets native red <code>.9:51820</code>. Trial a copied profile on home Wi-Fi with Endpoint <code>.100:27272</code>; then change only that existing router forward to <code>.100:27272</code> during a maintenance window. Client public Endpoint stays <code>donk.live:27272</code>. Retain red for rollback and test externally before retiring it.</dd>
+        <dt>Router forwarding · live</dt><dd>OpenWrt forwards WAN UDP <code>27272</code> to wg-easy at <code>192.168.1.100:27272</code>. The existing client endpoint is <code>donk.live:27272</code>. The owner verified internet over mobile data on 12 December and confirmed access VM service again on 23 December. Legacy red retirement is separate.</dd>
       </dl>
-      <p class="muted">Apex and compatibility DDNS are live. Device acceptance still includes full-tunnel internet/DNS, DNS-only, restricted-peer allow/deny, home Wi-Fi/hairpin behaviour and guest reboot. Moving red to Proxmox for agents/CI/data/dev, freeing blue for Nextcloud, remains a later design; do not reimage red before VPN acceptance.</p>
+      <p class="muted">Apex and compatibility DDNS are live. Owner full-tunnel internet was verified over mobile data. Separate checks remain for DNS-only, restricted-peer allow/deny, home Wi-Fi/hairpin behaviour and a scheduled guest reboot. Moving red to Proxmox for agents/CI/data/dev, freeing blue for Nextcloud, remains a later design; do not reimage red before VPN acceptance.</p>
 
-      <h3>Target WireGuard ingress · router cutover pending</h3>
+      <h3>WireGuard ingress · edge cutover verified 12 December</h3>
       <figure>
         <div class="diagram-scroll">
         <svg viewBox="0 0 1000 465" role="img" aria-labelledby="network-title network-desc">
           <title id="network-title">Target WireGuard ingress through dynamic DNS</title>
-          <desc id="network-desc">After cutover, the router will forward the existing public UDP port to staged wg-easy on lab-access-01. DDNS maintains the apex public address. Today the public endpoint still forwards to legacy WireGuard at 192.168.1.9. VLAN routing in this target diagram is also pending.</desc>
+          <desc id="network-desc">OpenWrt now forwards public UDP 27272 to wg-easy on lab-access-01, verified by the owner over mobile data. DDNS maintains the apex public address. VLAN routing and VLAN addresses shown in this target diagram remain planned.</desc>
           <defs>
             <marker id="network-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
               <path d="M0 0 10 5 0 10z" fill="var(--muted)"></path>
@@ -804,7 +805,7 @@
           <text class="eyebrow" x="653" y="291">AUTHENTICATED VPN ROUTES</text>
         </svg>
         </div>
-        <figcaption>Target path for existing <code>donk.live:27272</code> profiles. DDNS and wg-easy are deployed; router cutover and VLAN routing are pending. The new router destination must be <code>.100:27272</code>, replacing legacy <code>.9:51820</code>. External acceptance is still required. Public DNS reveals only the router address; applications remain private.</figcaption>
+        <figcaption>OpenWrt forwards <code>donk.live:27272</code> to <code>192.168.1.100:27272</code> on the current flat LAN. The diagram shows the future VLAN layout. Applications remain private.</figcaption>
       </figure>
 
       <template data-flyout data-title="Network">
@@ -831,7 +832,7 @@
             <li><span class="status accepted">D-027 Accepted</span> Use the Proxmox laptop's physical console as the break-glass management path.</li>
             <li><span class="status deferred">D-028 Superseded</span> Gitea and planned n8n share the services VLAN with future applications. Agents remain on VLAN 40 and may reach only Gitea plus explicitly approved n8n execution endpoints; this is port-level isolation, not a separate application VM boundary.</li>
             <li><span class="status accepted">D-036 Accepted</span> Do not depend on the F620 DHCP server for concurrent Proxmox guests. Packet capture showed an Offer for clone B carrying B's client MAC inside DHCP but addressed to clone A's MAC in the Ethernet frame, even when B requested a broadcast reply. Use excluded static addresses until DHCP moves to the target firewall router.</li>
-            <li><span class="status accepted">D-037 Accepted</span> During the flat-LAN transition, Terraform assigns VM IDs <code>1000</code>–<code>1002</code> and static addresses <code>192.168.1.100</code>–<code>192.168.1.102</code> in capability order. The F620 DHCP pool must end at or below <code>192.168.1.99</code> before apply; the target VLAN migration replaces these temporary addresses.</li>
+            <li><span class="status accepted">D-037 Accepted</span> During the flat-LAN transition, Terraform assigns VM IDs <code>1000</code>–<code>1002</code> and static addresses <code>192.168.1.100</code>–<code>192.168.1.102</code> in capability order. The current OpenWrt DHCP pool is <code>.20–.99</code>, excluding all static homelab addresses; the target VLAN migration replaces these temporary addresses.</li>
             <li><span class="status accepted">D-064 Accepted</span> Terminate private application HTTPS at one reverse proxy on <code>lab-services-01</code>. Use a publicly trusted <code>*.home.&lt;domain&gt;</code> certificate renewed through ACME DNS-01 against Cloudflare authoritative DNS. Persist ACME state on dedicated ZFS storage and keep the scoped Cloudflare token separately root-readable and Ansible-managed.</li>
             <li><span class="status accepted">D-065 Accepted</span> Keep domain registration at Namecheap, migrate the full authoritative DNS zone to Cloudflare, replace Namecheap DDNS with a Cloudflare updater for the DNS-only WireGuard record, and publish no application A/AAAA records.</li>
             <li><span class="status accepted">D-066 Implemented · amended 27 October</span> Run Cloudflare DDNS on <code>lab-access-01</code> every five minutes, maintaining DNS-only A records for both the domain apex (existing client endpoint) and <code>vpn.&lt;domain&gt;</code> (compatibility). Use an explicit label allowlist <code>@, vpn</code>; preflight every selected record before changing any. Refuse ambiguous zones, duplicate A records and CNAME conflicts. Preserve other DNS records; update only address, TTL or proxy-state drift.</li>
@@ -843,7 +844,7 @@
           <ul class="compact">
             <li><span class="status open">Open</span> Decide whether the travel profile tunnels IPv6 or deliberately disables it.</li>
             <li><span class="status accepted">Confirmed client endpoint</span> Existing reported profile uses <code>donk.live:27272</code> and DNS <code>192.168.1.100</code>. DDNS now maintains both apex and <code>vpn</code> records. Server listen port/router internal mapping still need inspection.</li>
-            <li><span class="status accepted">Complete</span> The F620 DHCP end address is <code>192.168.1.99</code>, reserving <code>192.168.1.100–103</code> for the four-VM topology.</li>
+            <li><span class="status accepted">Complete</span> OpenWrt DHCP serves <code>192.168.1.20–99</code>, excluding blue <code>.10</code> and VM/listener addresses <code>.100–.105</code>.</li>
             <li><span class="status open">Open</span> Decide whether the Xiaomi cameras require vendor-cloud internet access.</li>
             <li><span class="status open">Open</span> Choose whether DNS fails closed with one AdGuard instance or gains a second resolver.</li>
             <li><span class="status accepted">Accepted</span> Use <code>home.&lt;domain&gt;</code> as the private application namespace.</li>
@@ -959,7 +960,7 @@
         <table>
           <thead><tr><th>VM</th><th>State</th><th>VM ID</th><th>Temporary IP</th><th>vCPU</th><th>RAM</th><th>OS disk</th><th>Trust boundary</th></tr></thead>
           <tbody>
-            <tr><td><code>lab-access-01</code></td><td><span class="status live">Live</span></td><td>1000</td><td><code>192.168.1.100</code></td><td>1</td><td>1.5 GB</td><td>16 GB</td><td>DNS and DDNS; WireGuard replacement planned</td></tr>
+            <tr><td><code>lab-access-01</code></td><td><span class="status live">Live</span></td><td>1000</td><td><code>192.168.1.100</code></td><td>1</td><td>1.5 GB</td><td>16 GB</td><td>WireGuard, AdGuard and DDNS</td></tr>
             <tr><td><code>lab-services-01</code></td><td><span class="status live">Live</span></td><td>1001</td><td><code>192.168.1.101</code></td><td>2</td><td>4 GB</td><td>32 GB</td><td>Gitea, Caddy and Homepage; n8n and Nextcloud planned</td></tr>
             <tr><td><code>lab-agents-01</code></td><td><span class="status live">Live</span></td><td>1002</td><td><code>192.168.1.102</code></td><td>3</td><td>5 GiB</td><td>32 GB</td><td>Hermes profiles, shared Chromium, Telegram, and Git SSH identity</td></tr>
             <tr><td><code>lab-runner-01</code></td><td><span class="status planned">Planned</span></td><td>1003</td><td><code>192.168.1.103</code></td><td>2</td><td>2 GB</td><td>32 GB</td><td>CI jobs; no app datasets, app-scoped credentials only</td></tr>
@@ -1027,9 +1028,9 @@
 
       <section id="network-app-panel" role="tabpanel" aria-labelledby="network-app-tab">
         <h3>WireGuard + AdGuard + Cloudflare DDNS</h3>
-        <p>WireGuard is the sole inbound home router port. Telegram is a separate, outbound cloud-mediated command path to Hermes, restricted to the owner's user ID; it does not expose a home application port. The legacy access host remains at <code>192.168.1.9</code>; its WireGuard service is active, external validation is pending, and its old DNS did not answer the previous check. AdGuard <code>.100</code> serves private application names pointing to Caddy <code>.101</code>. Router and VPN client DNS cutover is not recorded. The access VM's systemd DDNS timer reconciles DNS-only apex and <code>vpn.&lt;domain&gt;</code> A records every five minutes.</p>
+        <p>WireGuard is the sole inbound home router port. Telegram is a separate, outbound cloud-mediated command path to Hermes, restricted to the owner's user ID; it does not expose a home application port. The legacy access host remains at <code>192.168.1.9</code>; its native WireGuard still runs, while OpenWrt now forwards public UDP 27272 to wg-easy at <code>.100</code>. The owner verified the existing full-tunnel phone profile over mobile data on 12 December. AdGuard <code>.100</code> serves private application names pointing to Caddy <code>.101</code>. VPN profiles use AdGuard at <code>.100</code>. VM host DNS uses OpenWrt, and forwarding private names from OpenWrt to AdGuard is deferred. The access VM's systemd DDNS timer reconciles DNS-only apex and <code>vpn.&lt;domain&gt;</code> A records every five minutes.</p>
         <p>No application is exposed directly to the public internet.</p>
-        <p><strong>Durable:</strong> wg-easy database/identities on <code>homelab-wireguard</code>, AdGuard policy/query data on its own dataset, and protected external recovery copies. The DDNS updater has no application dataset. <strong>Deployment:</strong> live wg-easy and AdGuard Compose projects plus unprivileged DDNS service; the native destination starter is retired. wg-easy has imported the four existing peers; public cutover is pending.</p>
+        <p><strong>Durable:</strong> wg-easy database/identities on <code>homelab-wireguard</code>, AdGuard policy/query data on its own dataset, and protected external recovery copies. The DDNS updater has no application dataset. <strong>Deployment:</strong> live wg-easy and AdGuard Compose projects plus unprivileged DDNS service; the native destination starter is retired. wg-easy retains the four existing peers; owner full-tunnel public cutover is verified. Restricted-peer, DNS-only, IPv6 and reboot acceptance remain separate.</p>
         <dl class="context-list">
           <dt>wg-easy administration</dt><dd>Pinned container <code>15.5.0</code>, managed through <code>task apps:wireguard:deploy</code>. Caddy serves <code>https://wireguard.home.&lt;domain&gt;</code> with wg-easy's native <code>admin</code> login; retrieve the separate password through <code>task apps:wireguard:credentials</code>. Compose lives at <code>/opt/homelab/wg-easy</code>; the durable bind mount is <code>/srv/homelab/wireguard → /etc/wireguard</code>. The four recreated peers retain original private keys and support verified downloads/QR exports. This administrator can impersonate those client identities; keys also exist in root-only recovery files on presently unencrypted storage.</dd>
           <dt>AdGuard DNS and UI</dt><dd>Host networking preserves DNS client addresses; plain DNS binds only to <code>192.168.1.100:53</code>. Caddy terminates HTTPS for <code>adguard.home.&lt;domain&gt;</code> on the services VM and proxies to <code>192.168.1.100:3000</code>. A dedicated nftables rule admits that HTTP backend only from Caddy's address and guest-local traffic; Docker requires the firewall unit on boot. No client certificate or IP allowlist is configured at Caddy. Explicit container config and work paths point to the ZFS-backed mount.</dd>

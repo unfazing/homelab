@@ -54,6 +54,18 @@ The equivalent operator commands are `task infra:init`, `task infra:validate`, `
 
 The final output is consumed by `task config:inventory`, which atomically writes ignored `.generated/ansible/hosts.json`. Continue with [the Ansible guide](/Users/lian/dev/homelab/ansible/README.md) only after Terraform apply and inventory generation succeed.
 
+## Gateway and guest DNS
+
+The canonical topology now uses OpenWrt gateway `192.168.1.1` and explicit host
+DNS from `dns_servers` in `deployment.tfvars.json`. Apply updates Proxmox's
+cloud-init seed; use `task config:network` to converge existing guest Netplan and
+live routing. The common guest baseline also includes that convergence. Seeds
+and runtime networking are separate; no VM restart is needed for this routing
+repair. `reboot_after_update = false` prevents the provider from automatically
+powering off or rebooting guests. Changes requiring offline maintenance fail or
+emit a manual-reboot warning; schedule those changes explicitly. Guest SSH host
+identity is preserved by Ansible before later seed-driven cloud-init runs.
+
 ## Administrator public keys
 
 `keys/keys.pub` contains one approved public key per line. The VM module converts

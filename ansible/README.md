@@ -52,6 +52,24 @@ task apps:gitea:credentials
 - The shared services VM is one trust and failure boundary; each application still requires a separate Compose project, network, secrets, and ZFS-backed dataset.
 - The example access variables are documentation, not deployable secrets.
 
+## Guest routing
+
+Guest routing follows `terraform/deployment.tfvars.json`. `task config:network`
+updates existing static VM Netplan and live gateway/DNS, plus blue's bridge
+gateway and resolver, without restarting NICs, VMs or Docker. The guest role is
+also included before common package operations. Candidate Netplan is validated
+with all existing overlays, preserving secondary Caddy addresses and unrelated
+routes; original guest configuration is backed up once. Established SSH host
+keys are retained on later cloud-init runs. The management inventory is used
+only by this explicit Task, never by guest baselines. Red remains DHCP and its
+router reservation is managed by the operator; this Task does not renew its lease.
+
+OpenWrt is `192.168.1.1`, DHCP `.20–.99`; `.10` and `.100–.105` stay excluded.
+VM hosts use router DNS; private-name forwarding from OpenWrt to AdGuard is
+deferred. LAN clients and VPN profiles that use AdGuard `.100` still resolve
+private names. Restoring VM routing permits the existing DDNS timer to update
+the public endpoint; it does not configure the router's WAN port forward.
+
 ## VM administrator SSH keys
 
 `terraform/keys/keys.pub` lists the approved Ed25519 public keys, one per line.

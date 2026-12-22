@@ -5,9 +5,9 @@ table inet homelab_agent_egress {
         # Permit replies to management connections initiated toward this VM.
         ct state established,related accept
         # Preserve existing router DNS while denying its management interfaces.
-        ip daddr 192.168.1.254 udp dport 53 accept
-        ip daddr 192.168.1.254 tcp dport 53 accept
-        ip daddr { 192.168.1.10, 192.168.1.254 } counter drop
+        ip daddr 192.168.1.1 udp dport 53 accept
+        ip daddr 192.168.1.1 tcp dport 53 accept
+        ip daddr { 192.168.1.10, 192.168.1.1 } counter drop
         # Approved red access: Inkling plus D-091 agent SSH to server.
         ip daddr 192.168.1.9 tcp dport { 22, 3000 } accept
         ip daddr 192.168.1.9 counter drop

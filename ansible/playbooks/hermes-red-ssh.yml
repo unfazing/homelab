@@ -66,7 +66,7 @@
         argv: [nft, list, table, inet, homelab_agent_egress]
       register: hermes_red_boundary
       changed_when: false
-      failed_when: "'192.168.1.9 counter' not in hermes_red_boundary.stdout or '192.168.1.10' not in hermes_red_boundary.stdout or '192.168.1.254' not in hermes_red_boundary.stdout"
+      failed_when: "'192.168.1.9 counter' not in hermes_red_boundary.stdout or '192.168.1.10' not in hermes_red_boundary.stdout or '192.168.1.1' not in hermes_red_boundary.stdout"
     - name: Report the non-secret connection alias
       ansible.builtin.debug:
         msg: "{{ hermes_red_verified.stdout }}. Use ssh red-server 'COMMAND' inside Hermes."

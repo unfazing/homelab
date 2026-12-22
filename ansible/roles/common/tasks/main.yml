@@ -1,4 +1,9 @@
 ---
+- name: Converge networking before package operations on Terraform guests
+  ansible.builtin.include_role:
+    name: guest-network
+  when: homelab_managed_vm | default(false) | bool
+
 - name: Install common guest packages
   ansible.builtin.apt:
     name:

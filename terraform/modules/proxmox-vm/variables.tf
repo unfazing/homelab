@@ -85,6 +85,12 @@ variable "ipv4_gateway" {
   default     = null
 }
 
+variable "dns_servers" {
+  type        = list(string)
+  description = "Explicit guest cloud-init DNS resolvers; empty inherits node defaults."
+  default     = []
+}
+
 variable "cloud_init_user" {
   type        = string
   description = "Administrative cloud-init user."

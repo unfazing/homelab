@@ -11,6 +11,15 @@ env:
   ANSIBLE_LOCAL_TEMP: "{{.LOCAL_TEMP}}"
 
 tasks:
+  network:
+    desc: Converge guest gateway/DNS and blue management routing without interface restarts
+    deps: [inventory]
+    cmds:
+      - mkdir -p "{{.LOCAL_TEMP}}"
+      - python3 -m unittest discover -s ansible/roles/guest-network/tests -v
+      - ansible-playbook --syntax-check -i "{{.INVENTORY}}" -i ansible/inventories/management/hosts.yml ansible/playbooks/network.yml
+      - ansible-playbook -i "{{.INVENTORY}}" -i ansible/inventories/management/hosts.yml ansible/playbooks/network.yml
+
   inventory:
     desc: Generate Ansible inventory from Terraform outputs
     cmds:
@@ -26,6 +35,7 @@ tasks:
         parsed_hosts=$(ansible-inventory -i "{{.INVENTORY}}" --list | jq -cS '._meta.hostvars | keys')
         test "$expected_hosts" = "$parsed_hosts"
       - ansible-playbook --syntax-check -i "{{.INVENTORY}}" ansible/playbooks/common.yml
+      - ansible-playbook --syntax-check -i "{{.INVENTORY}}" -i ansible/inventories/management/hosts.yml ansible/playbooks/network.yml
       - ansible-playbook --syntax-check -i "{{.INVENTORY}}" ansible/playbooks/site.yml
       - ansible-playbook --syntax-check -i "{{.INVENTORY}}" ansible/playbooks/cloudflare-ddns.yml
       - ansible-playbook --syntax-check -i "{{.INVENTORY}}" ansible/playbooks/wg-easy.yml

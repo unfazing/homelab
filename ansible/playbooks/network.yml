@@ -1,0 +1,49 @@
+---
+- name: Converge bootstrapped Terraform guest networking without VM lifecycle changes
+  hosts: access:services:agents
+  become: true
+  gather_facts: false
+  roles:
+    - guest-network
+  tasks:
+    - name: Keep the agent management boundary aligned with the current router
+      ansible.builtin.include_role:
+        name: security-boundary
+      vars:
+        security_boundary_profile: agents
+      when: inventory_hostname in groups.get('agents', [])
+
+- name: Converge the existing Proxmox management gateway without bridge reload
+  hosts: proxmox_management
+  gather_facts: false
+  vars:
+    network_source: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../../terraform/deployment.tfvars.json') | from_json }}"
+    network_gateways: "{{ network_source.vms.values() | map(attribute='ipv4_gateway') | unique | list }}"
+  tasks:
+    - name: Require one shared current LAN gateway
+      ansible.builtin.assert:
+        that: network_gateways | length == 1
+        quiet: true
+    - name: Persist the existing bridge gateway
+      ansible.builtin.lineinfile:
+        path: /etc/network/interfaces
+        regexp: '^\s*gateway\s+'
+        line: "\tgateway {{ network_gateways[0] }}"
+        backup: true
+    - name: Persist Proxmox host DNS without replacing search settings
+      ansible.builtin.lineinfile:
+        path: /etc/resolv.conf
+        regexp: '^nameserver (?!127\.0\.0\.1$).+'
+        line: "nameserver {{ network_source.dns_servers[0] }}"
+        backup: true
+    - name: Inspect the active management default route
+      ansible.builtin.command: ip -j -4 route show default
+      register: management_routes
+      changed_when: false
+      check_mode: false
+    - name: Update the active bridge gateway without reloading the bridge
+      ansible.builtin.command:
+        argv: [ip, route, replace, default, via, "{{ network_gateways[0] }}", dev, "{{ homelab_management_interface }}"]
+      when:
+        - not ansible_check_mode
+        - (management_routes.stdout | from_json | map(attribute='gateway') | list) != network_gateways

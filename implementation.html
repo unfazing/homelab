@@ -344,12 +344,13 @@
 
     <section id="terraform-panel" role="tabpanel" aria-labelledby="terraform-tab" hidden>
       <h2>Terraform plan</h2>
+      <p class="callout"><strong>Gateway recovery · live · 12 December:</strong> Corrected the stale <code>.254</code> routes after OpenWrt moved to <code>.1</code>. <code>task config:network</code> validates and persists guest Netplan, updates live routing without interface reloads, aligns the agent management block, and updates blue’s bridge gateway/DNS. The common guest baseline includes networking before package operations. Terraform applied gateway/DNS seed updates to all three VMs with automatic reboots disabled; its seed reboot warnings do not indicate an unrepaired live route. Ansible also preserves established SSH host keys on later cloud-init runs. DDNS recovered both apex/vpn records to observed WAN <code>119.234.160.124</code>; its timer remains enabled. The operator confirmed OpenWrt’s UDP forward and a working existing phone profile on mobile data. Red’s runtime route/DNS were corrected without renewing its lease or changing <code>.9</code>; its DHCP reservation is still operator-managed. VM host DNS stays on OpenWrt; private-name forwarding is explicitly deferred. On 23 December all four managed hosts reported zero changes on replay. The three VM boot IDs match the pre-repair snapshot. The access VM’s wg-easy and AdGuard container IDs also match. The owner reconfirmed access VM WireGuard, and both public A records agreed with the healthy DDNS timer.</p>
       <dl class="context-list">
         <dt>Status</dt><dd><span class="status complete">VM baseline applied</span> Three live VMs and eight production VirtioFS mappings are in BPG state, including <code>homelab-wireguard</code> on VM 1000. Runner placement follows the later red-node design.</dd>
         <dt>Template</dt><dd>Clone <code>ubuntu-26.04-template</code> from VM <code>9000</code></dd>
         <dt>OS storage</dt><dd><code>local-lvm</code> on NVMe</dd>
         <dt>Temporary network</dt><dd>Untagged <code>vmbr0</code> with static <code>192.168.1.100–103</code>; <code>.103</code> is reserved for the planned runner</dd>
-        <dt>Apply guard</dt><dd><code>HOMELAB_STATIC_RANGE_RESERVED=yes</code> after the F620 DHCP pool ends at or below <code>.99</code></dd>
+        <dt>Apply guard</dt><dd><code>HOMELAB_STATIC_RANGE_RESERVED=yes</code> after verifying the router DHCP pool excludes static homelab addresses; OpenWrt currently serves <code>.20–.99</code></dd>
         <dt>Admin identity</dt><dd><span class="status complete">Resolved</span> Cloud-Init creates <code>user</code> with only this Mac's confirmed ED25519 administrator key.</dd>
         <dt>Provider lifecycle</dt><dd>BPG owns VM configuration and waits specifically for IPv4. Existing MAC addresses are pinned. Create-time clone provenance and later manual power changes are lifecycle-ignored.</dd>
       </dl>
@@ -369,7 +370,7 @@
       <h3>Operator sequence</h3>
       <ol class="compact">
         <li><span class="status complete">Complete</span> Use Cloud-Init administrator <code>user</code>; D-092 extends the original single key to a shared multiline public-key list.</li>
-        <li><span class="status complete">Complete</span> Reduce the F620 DHCP end address to <code>192.168.1.99</code>.</li>
+        <li><span class="status complete">Complete</span> Exclude static homelab addresses from DHCP; OpenWrt currently serves <code>192.168.1.20–99</code>.</li>
         <li><span class="status complete">Complete</span> Run <code>task infra:validate</code> and <code>task infra:plan</code>.</li>
         <li><span class="status complete">Complete</span> Review all three VM IDs, addresses, root disks, and the absence of VLAN tags.</li>
         <li><span class="status complete">Complete</span> Reconcile the live five-VM baseline: preserve VM 1001 through a Terraform state move, remove empty superseded guests, and recreate the agent VM as 1002.</li>
@@ -663,10 +664,10 @@
       <ul class="compact">
         <li><span class="status complete">Fresh install / packet test</span> The pinned image initialized with zero clients and no legacy inputs. A disposable WireGuard client proved allowed TCP application + TCP/UDP DNS, denied other ports/protocols and local administration, fail-closed firewall disable, no-op configuration and restart persistence. The private test network published no ports and touched no production identities.</li>
         <li><span class="status complete">Static checks</span> Five tests cover native jump/fallback ordering, broad-accept and established-return bypass rejection, and identity-free service code. Canonical runtime verification supports an empty client population.</li>
-        <li><span class="status complete">Live convergence</span> Native toggle, chain ordering, HTTPS/auth and isolation passed. All four existing identities, addresses and PSKs match protected pre-cleanup state; Gareth uses port-specific allows followed by default deny. Obsolete guest importer is removed. Repeat deployment reported <code>changed=0</code> on all three VMs. Legacy VPN and router forwarding remain unchanged; actual-device/reboot acceptance is still pending.</li>
+        <li><span class="status complete">Live convergence</span> Native toggle, chain ordering, HTTPS/auth and isolation passed. All four existing identities, addresses and PSKs match protected pre-cleanup state; Gareth uses port-specific allows followed by default deny. Obsolete guest importer is removed. Repeat deployment reported <code>changed=0</code> on all three VMs. This earlier convergence preceded the OpenWrt forwarding change. See the device acceptance below for the current result.</li>
       </ul>
-      <h3>Before public cutover</h3>
-      <p>Duplicate an owner profile on home Wi-Fi, disable the original and set the copy's Endpoint to <code>192.168.1.100:27272</code>. Test handshakes, full-tunnel internet/DNS, DNS-only and Gareth's exact allow/deny paths. Test IPv6 cannot bypass the VPN and repeat after guest reboot during a maintenance window. Then switch existing public UDP 27272 from <code>.9:51820</code> to <code>.100:27272</code>, test externally and retain rollback before retiring red. Do not reimage red yet.</p>
+      <h3>Remaining device acceptance and legacy retirement</h3>
+      <p>The operator confirmed OpenWrt forwards WAN UDP 27272 to <code>.100:27272</code> and the existing <code>donk.live:27272</code> full-tunnel phone profile provided internet over mobile data on 12 December. On 23 December the operator reconfirmed that WireGuard on the access VM works. The same client keys and profiles are in use. Remaining acceptance: DNS-only, Gareth’s exact allow/deny paths, home Wi-Fi/hairpin behavior, IPv6 bypass checks and a planned guest reboot. Legacy native WireGuard on red remains running until separately retired; do not reimage red based on this network repair alone.</p>
     </section>
 
     <section id="tls-panel" role="tabpanel" aria-labelledby="tls-tab" hidden>

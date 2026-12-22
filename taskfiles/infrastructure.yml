@@ -38,7 +38,7 @@ tasks:
     deps: [":host:mapping-access"]
     preconditions:
       - sh: test "${HOMELAB_STATIC_RANGE_RESERVED:-}" = "yes"
-        msg: Set HOMELAB_STATIC_RANGE_RESERVED=yes only after the F620 DHCP pool ends at or below 192.168.1.99
+        msg: Set HOMELAB_STATIC_RANGE_RESERVED=yes only after confirming the router DHCP pool excludes static homelab addresses (currently OpenWrt .20-.99)
     cmds:
       - terraform -chdir="{{.TERRAFORM_DIR}}" init -input=false
       - terraform -chdir="{{.TERRAFORM_DIR}}" apply -var-file="{{.VAR_FILE}}"
