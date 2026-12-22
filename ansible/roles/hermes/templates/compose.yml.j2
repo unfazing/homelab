@@ -11,8 +11,8 @@ services:
     ports:
       - "{{ hermes_dashboard_address }}:{{ hermes_dashboard_port }}:9119/tcp"
     environment:
-      HERMES_DASHBOARD: "1"
-      HERMES_DASHBOARD_HOST: "0.0.0.0"
+      HERMES_UID: "10000"
+      HERMES_GID: "10000"
       API_SERVER_ENABLED: "false"
     volumes:
       - "{{ hermes_data_dir }}:/opt/data"

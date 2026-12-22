@@ -2,8 +2,7 @@
 - name: Validate the provider-neutral Hermes deployment contract
   ansible.builtin.assert:
     that:
-      - hermes_base_image is match('^nousresearch/hermes-agent:v[0-9.]+@sha256:[a-f0-9]{64}$')
-      - hermes_image is match('^homelab/hermes-agent:[a-zA-Z0-9._-]+$')
+      - hermes_image is match('^nousresearch/hermes-agent:v[0-9.]+@sha256:[a-f0-9]{64}$')
       - hermes_domain is match('^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$')
       - hermes_dashboard_secret_file | length > 0
       - hermes_browser_secret_file | length > 0
@@ -187,16 +186,7 @@
   changed_when: false
   when: not ansible_check_mode
 
-- name: Render the security-patched Hermes build
-  ansible.builtin.template:
-    src: Dockerfile.j2
-    dest: '{{ hermes_compose_dir }}/Dockerfile'
-    owner: root
-    group: root
-    mode: '0640'
-  register: hermes_dockerfile
-
-- name: Check for the reviewed security image
+- name: Check whether the pinned upstream image is cached
   ansible.builtin.command:
     argv: [docker, image, inspect, '{{ hermes_image }}']
   register: hermes_image_present
@@ -204,15 +194,12 @@
   failed_when: hermes_image_present.rc not in [0, 1]
   when: not ansible_check_mode
 
-- name: Build the patched image before touching the running application
+- name: Pull the reviewed image before touching the running application
   ansible.builtin.command:
-    argv: [docker, build, --tag, '{{ hermes_image }}', '{{ hermes_compose_dir }}']
-  changed_when: true
-  when:
-    - not ansible_check_mode
-    - hermes_dockerfile.changed or hermes_image_present.rc == 1
+    argv: [docker, pull, '{{ hermes_image }}']
+  when: not ansible_check_mode and hermes_image_present.rc == 1
 
-- name: Verify patched dependencies without mounting private Hermes state
+- name: Validate the pinned runtime and trust fixes without mounting private state
   ansible.builtin.command:
     argv:
       - docker
@@ -224,8 +211,41 @@
       - /opt/hermes/.venv/bin/python
       - '{{ hermes_image }}'
       - -c
-      - 'import brotlicffi, certifi; assert brotlicffi.__version__ == "1.2.1.0"; assert "emSign ECC Root CA - G3" not in open(certifi.where()).read()'
+      - |
+        from pathlib import Path
+        import brotlicffi, certifi, subprocess
+        assert brotlicffi.__version__ == '1.2.1.0'
+        assert tuple(map(int, certifi.__version__.split('.'))) >= (2026, 10, 23)
+        assert 'emSign ECC Root CA - G3' not in Path(certifi.where()).read_text()
+        assert not Path('/etc/ssl/certs/emSign_ECC_Root_CA_-_G3.pem').exists()
+        version = subprocess.check_output(['node', '--version'], text=True).strip()
+        assert tuple(map(int, version.lstrip('v').split('.'))) >= (26, 12, 1)
   changed_when: false
+  when: not ansible_check_mode
+
+- name: Converge private Webapp settings in the existing Hermes configuration
+  ansible.builtin.command:
+    argv:
+      - docker
+      - run
+      - --rm
+      - --interactive
+      - --network
+      - none
+      - --user
+      - '10000:10000'
+      - --volume
+      - '{{ hermes_data_dir }}:/opt/data'
+      - --entrypoint
+      - /opt/hermes/.venv/bin/python
+      - '{{ hermes_image }}'
+      - '-'
+      - webapp
+      - "{{ {'enabled': true, 'host': '0.0.0.0', 'port': hermes_dashboard_port | int, 'public_url': 'https://hermes.home.' ~ hermes_domain} | to_json }}"
+      - default
+    stdin: "{{ lookup('ansible.builtin.file', role_path ~ '/files/configure-profile.py') }}"
+  register: hermes_webapp_configuration
+  changed_when: (hermes_webapp_configuration.stdout | from_json).changed_profiles | length > 0
   when: not ansible_check_mode
 
 - name: Converge the Hermes Compose project
@@ -238,14 +258,25 @@
     or 'Recreated' in (hermes_compose_up.stdout + hermes_compose_up.stderr)
   when: not ansible_check_mode
 
-- name: Verify the dashboard requires its basic authentication provider
+- name: Restart only Hermes when the running container needs updated Webapp settings
+  ansible.builtin.command:
+    argv: [docker, compose, --project-directory, "{{ hermes_compose_dir }}", restart, hermes]
+  when:
+    - not ansible_check_mode
+    - hermes_webapp_configuration.changed
+    - not hermes_compose_up.changed
+
+- name: Verify the gateway Webapp requires its password provider
   ansible.builtin.uri:
     url: "http://{{ hermes_dashboard_address }}:{{ hermes_dashboard_port }}/api/status"
+    headers:
+      Host: "hermes.home.{{ hermes_domain }}"
     return_content: true
     status_code: 200
   register: hermes_dashboard_status
-  retries: 20
-  delay: 3
+  # A new version can migrate each durable profile before the gateway listens.
+  retries: 60
+  delay: 5
   until: >-
     hermes_dashboard_status.status == 200
     and hermes_dashboard_status.json.auth_required | default(false)
@@ -264,8 +295,8 @@
 
 - name: Configure persistent browser attachment without replacing other profile settings
   ansible.builtin.command:
-    argv: "{{ ['docker', 'exec', '--interactive', '--user', '10000:10000', 'hermes', '/opt/hermes/.venv/bin/python', '-', 'http://browser:' ~ (hermes_browser_cdp_port | string)] + hermes_browser_profiles }}"
-    stdin: "{{ lookup('ansible.builtin.file', role_path ~ '/files/configure-shared-browser.py') }}"
+    argv: "{{ ['docker', 'exec', '--interactive', '--user', '10000:10000', 'hermes', '/opt/hermes/.venv/bin/python', '-', 'browser', {'cdp_url': 'http://browser:' ~ (hermes_browser_cdp_port | string)} | to_json] + hermes_browser_profiles }}"
+    stdin: "{{ lookup('ansible.builtin.file', role_path ~ '/files/configure-profile.py') }}"
   register: hermes_browser_configuration
   changed_when: (hermes_browser_configuration.stdout | from_json).changed_profiles | length > 0
   when: not ansible_check_mode
@@ -288,13 +319,14 @@
     label: "{{ item.item }}"
   when: item.stat.exists
 
-- name: Document browser handoff and approval rules for Hermes
+- name: Seed browser handoff and approval rules without overwriting profile customizations
   ansible.builtin.template:
     src: shared-browser-SKILL.md.j2
     dest: "{{ item.stat.path | dirname }}/skills/homelab-shared-browser/SKILL.md"
     owner: '10000'
     group: '10000'
     mode: '0600'
+    force: false
   loop: "{{ hermes_browser_profile_configs.results }}"
   loop_control:
     label: "{{ item.item }}"

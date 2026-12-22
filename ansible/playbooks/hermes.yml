@@ -2,7 +2,7 @@
 - name: Apply the common guest baseline
   ansible.builtin.import_playbook: common.yml
 
-- name: Deploy provider-neutral Hermes dashboard
+- name: Deploy Hermes and its private gateway Webapp
   hosts: agents
   become: true
   gather_facts: true

@@ -410,7 +410,7 @@ tasks:
       - python3 taskfiles/scripts/app/hermes-browser-secret.py
 
   hermes:check:
-    desc: Preview the provider-neutral Hermes dashboard deployment
+    desc: Preview Hermes, its gateway Webapp and the shared browser
     deps: [":config:inventory", "adguard:domain", "hermes:secret", "hermes:browser-secret"]
     cmds:
       - mkdir -p "{{.LOCAL_TEMP}}"
@@ -421,7 +421,7 @@ tasks:
         ansible/playbooks/hermes.yml
 
   hermes:deploy:
-    desc: Deploy Hermes plus its persistent shared browser on lab-agents-01
+    desc: Deploy Hermes, its gateway Webapp and the shared browser on lab-agents-01
     deps: [":config:inventory", "adguard:domain", "hermes:secret", "hermes:browser-secret"]
     cmds:
       - mkdir -p "{{.LOCAL_TEMP}}"
@@ -432,7 +432,7 @@ tasks:
         ansible/playbooks/hermes.yml
 
   hermes:credentials:
-    desc: Show the local Hermes dashboard login and HTTPS URL
+    desc: Show the private Hermes Webapp login and HTTPS URL
     deps: ["adguard:domain"]
     preconditions:
       - sh: test -s .generated/secrets/hermes-dashboard.json

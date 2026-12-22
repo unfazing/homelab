@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Merge a CDP endpoint into selected existing profiles, preserving other settings."""
+"""Merge managed Webapp or CDP settings without replacing other profile settings."""
 
 import io
 import json
@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 
 
-def configure(home: Path, endpoint: str) -> bool:
+def configure(home: Path, section: str, settings: dict) -> bool:
     path = home / 'config.yaml'
     if not path.is_file():
         return False
@@ -24,14 +24,14 @@ def configure(home: Path, endpoint: str) -> bool:
         config = yaml.safe_load(path.read_text()) or {}
         output = io.StringIO()
         dump = lambda value: yaml.safe_dump(value, output, sort_keys=False)
-    browser = config.get('browser')
-    if browser is None:
-        browser = config['browser'] = {}
-    if not isinstance(browser, dict):
-        raise ValueError('browser configuration must be a mapping')
-    if browser.get('cdp_url') == endpoint:
+    managed = config.get(section)
+    if managed is None:
+        managed = config[section] = {}
+    if not isinstance(managed, dict):
+        raise ValueError(f'{section} configuration must be a mapping')
+    if all(managed.get(key) == value for key, value in settings.items()):
         return False
-    browser['cdp_url'] = endpoint
+    managed.update(settings)
     dump(config)
     descriptor, temporary = tempfile.mkstemp(dir=home, prefix='.browser-config-')
     try:
@@ -45,12 +45,15 @@ def configure(home: Path, endpoint: str) -> bool:
 
 
 if __name__ == '__main__':
-    endpoint, *profiles = sys.argv[1:]
+    section, raw_settings, *profiles = sys.argv[1:]
+    if section not in {'browser', 'webapp'}:
+        raise ValueError('invalid managed config section')
+    settings = json.loads(raw_settings)
     changed = []
     for profile in profiles:
         if profile != 'default' and (not profile.replace('-', '').replace('_', '').isalnum()):
             raise ValueError('invalid profile name')
         home = Path('/opt/data') if profile == 'default' else Path('/opt/data/profiles') / profile
-        if configure(home, endpoint):
+        if configure(home, section, settings):
             changed.append(profile)
     print(json.dumps({'changed_profiles': changed}))

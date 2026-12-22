@@ -1,15 +1,13 @@
 # Hermes role
 
-Builds a security overlay on digest-pinned Hermes 0.22.5: fixed Node 26.12.1,
-checksum-pinned brotlicffi 1.2.1.0, certifi 2026.10.23, pip 26.2.2 and updated
-Debian trust. Build checks use no private data mounts. Deployment on
-`lab-agents-01` seeds provider-neutral configuration and the password-gated
-dashboard; operator-configured Codex and Telegram settings are preserved.
-No agent API is published. The existing `homelab-hermes` VirtioFS dataset is mounted at `/opt/data`
-and owned by the image's runtime UID 10000. `config.yaml` is seeded once with
-SQLite DELETE journaling, the dashboard password hash, and a stable session
-signing key; Hermes may subsequently maintain its own config. The plaintext
-bootstrap password remains only in the ignored controller secret file.
+Deploys the digest-pinned upstream Hermes v1.0.8 image. The preflight checks
+verify the Brotli, Node and certificate trust fixes before applying Compose.
+The authenticated gateway Webapp is served at `https://hermes.home.<domain>`.
+Ansible merges its bind and public URL into the existing default profile and
+reuses the password provider in `dashboard.basic_auth`. Hermes still uses the
+`homelab-hermes` VirtioFS dataset as `/opt/data` with UID/GID 10000 and SQLite
+DELETE journaling. The bootstrap plaintext password stays in the ignored
+controller secret file. The OpenAI-compatible API remains unpublished.
 
 The same Compose project also runs a dedicated Chromium browser desktop using
 LinuxServer Selkies (a web desktop viewer, rather than noVNC). Its
@@ -52,7 +50,7 @@ are retained; menu changes reload labwc without closing running applications.
 
 ## Deployment and boundaries
 
-The dashboard listens on the guest at port 9119, but an nftables pre-routing
+The gateway Webapp listens on the guest at port 9119, but an nftables pre-routing
 rule admits only Caddy's address. Caddy terminates private HTTPS. The backend
 firewall and interim management egress boundary are required before Docker
 starts after a reboot. No Docker socket or CI jobs are granted. The separate
@@ -61,9 +59,11 @@ and organization permissions remain operator-managed.
 
 Run `task apps:hermes:deploy`, then reconcile Caddy and AdGuard with their
 existing production deployment Tasks. Use `task apps:hermes:credentials` for
-the dashboard and `task apps:hermes:browser:credentials` for the browser
+the Webapp and `task apps:hermes:browser:credentials` for the browser
 desktop. Inspect `state.db` journal mode and memory use before turning on model
-access or other agent tools.
+access or other agent tools. On this homelab the existing Webapp and browser
+addresses keep their Caddy and AdGuard settings during the v1 upgrade. The
+profile skill template seeds missing files and preserves operator customizations.
 
 The desktop hostname needs its own DNS-01 certificate: `*.home.<domain>` does not
 cover `browser.hermes.home.<domain>`. Agree who controls the browser before acting;

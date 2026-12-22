@@ -1,6 +1,5 @@
 ---
-hermes_base_image: "nousresearch/hermes-agent:v0.22.5@sha256:9c5561579f3ffdf333401797094ac3a743738d6c25d40f4331c7bf77b694238d"
-hermes_image: "homelab/hermes-agent:0.22.5-security-20261025"
+hermes_image: "nousresearch/hermes-agent:v1.0.8@sha256:9e2becbb852d515be0261ae813bffbfc5bd0389446e90e7518f93b4d58be90a0"
 hermes_compose_dir: /opt/homelab/hermes
 hermes_data_dir: /srv/homelab/hermes
 hermes_dashboard_secret_file: ""
