@@ -1,0 +1,139 @@
+---
+- name: Require the expected agents VM and an ignored password path
+  ansible.builtin.assert:
+    that:
+      - "'homelab-paseo' in homelab_virtiofs_mappings"
+      - file_upload_listen_address == ansible_host
+      - file_upload_proxy_address != file_upload_listen_address
+      - file_upload_password_file | length > 0
+    quiet: true
+
+- name: Verify the persistent filesystem before creating an upload directory
+  ansible.builtin.command:
+    argv: [findmnt, --noheadings, --output, 'SOURCE,FSTYPE', --mountpoint, "{{ file_upload_data_mount }}"]
+  register: file_upload_mount
+  changed_when: false
+  failed_when: file_upload_mount.stdout.split() != ['homelab-paseo', 'virtiofs']
+  check_mode: false
+
+- name: Ensure the host ACL and firewall tools are available
+  ansible.builtin.apt:
+    name: [acl, nftables]
+    state: present
+
+- name: Create the restricted service account
+  ansible.builtin.user:
+    name: "{{ file_upload_account }}"
+    system: true
+    home: /var/lib/homelab-files
+    create_home: false
+    shell: /usr/sbin/nologin
+    password_lock: true
+
+- name: Create the application and configuration directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  loop: ["{{ file_upload_install_dir }}", "{{ file_upload_config_dir }}"]
+
+- name: Create the private application state directory
+  ansible.builtin.file:
+    path: "{{ file_upload_state }}"
+    state: directory
+    owner: "{{ file_upload_account }}"
+    group: "{{ file_upload_account }}"
+    mode: '0700'
+
+- name: Create the two file sources
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ file_upload_account }}"
+    group: "{{ file_upload_account }}"
+    mode: '0750'
+  loop: ["{{ file_upload_directory }}", "{{ file_upload_shared_directory }}"]
+
+- name: Give the operator a stable path to the shared source
+  ansible.builtin.file:
+    src: "{{ file_upload_shared_directory }}"
+    dest: "{{ file_upload_shared_path }}"
+    state: link
+    owner: root
+    group: root
+    follow: false
+
+- name: Grant the operator and Paseo read access to both sources and new files
+  ansible.posix.acl:
+    path: "{{ item.0 }}"
+    entity: "{{ item.1 }}"
+    etype: user
+    permissions: rx
+    default: "{{ item.2 }}"
+    state: present
+  loop: "{{ [file_upload_directory, file_upload_shared_directory] | product(['paseo', ansible_user], [false, true]) | list }}"
+
+- name: Install the verified Quantum binary
+  ansible.builtin.get_url:
+    url: "{{ file_upload_url }}"
+    checksum: "sha256:{{ file_upload_sha256 }}"
+    dest: "{{ file_upload_install_dir }}/filebrowser"
+    owner: root
+    group: root
+    mode: '0755'
+  when: not ansible_check_mode
+  notify: Restart private file uploads
+
+- name: Configure the authenticated file sources
+  ansible.builtin.template:
+    src: quantum.yml.j2
+    dest: "{{ file_upload_config_dir }}/quantum.yml"
+    owner: root
+    group: "{{ file_upload_account }}"
+    mode: '0640'
+  notify: Restart private file uploads
+
+- name: Install the administrator credential for systemd
+  ansible.builtin.copy:
+    content: |
+      FILEBROWSER_ADMIN_PASSWORD={{ lookup('ansible.builtin.password', file_upload_password_file ~ ' length=32 chars=ascii_letters,digits') }}
+    dest: "{{ file_upload_config_dir }}/quantum.env"
+    owner: root
+    group: root
+    mode: '0600'
+  no_log: true
+  diff: false
+  when: not ansible_check_mode
+  notify: Restart private file uploads
+
+- name: Verify and install Caddy-only ingress rules
+  ansible.builtin.template:
+    src: backend.nft.j2
+    dest: "{{ file_upload_config_dir }}/backend.nft"
+    owner: root
+    group: root
+    mode: '0644'
+    validate: /usr/sbin/nft --check --file %s
+  notify: Restart private file uploads
+
+- name: Install the systemd file upload service
+  ansible.builtin.template:
+    src: homelab-files.service.j2
+    dest: /etc/systemd/system/homelab-files.service
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart private file uploads
+
+- name: Apply pending file upload service changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Ensure the file upload service is enabled and running
+  ansible.builtin.systemd_service:
+    name: homelab-files.service
+    daemon_reload: true
+    enabled: true
+    state: started
+  when: not ansible_check_mode

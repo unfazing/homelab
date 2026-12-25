@@ -22,6 +22,7 @@ assert_equal 'private Gitea rewrite' '192.168.1.101' "$(answer "$resolver" "gite
 assert_equal 'private AdGuard HTTPS rewrite' '192.168.1.101' "$(answer "$resolver" "adguard.home.$domain")"
 assert_equal 'private Hermes rewrite' '192.168.1.101' "$(answer "$resolver" "hermes.home.$domain")"
 assert_equal 'private Paseo rewrite' '192.168.1.101' "$(answer "$resolver" "paseo.home.$domain")"
+assert_equal 'private agents file manager rewrite' '192.168.1.101' "$(answer "$resolver" "agents-files.home.$domain")"
 assert_equal 'private Hermes browser rewrite' '192.168.1.101' "$(answer "$resolver" "browser.hermes.home.$domain")"
 assert_equal 'private Inkling rewrite' '192.168.1.104' "$(answer "$resolver" "inkling.home.$domain")"
 assert_equal 'private Homepage rewrite' '192.168.1.101' "$(answer "$resolver" "dashboard.home.$domain")"

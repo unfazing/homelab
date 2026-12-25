@@ -1,0 +1,29 @@
+[Unit]
+Description=File Browser Quantum on the agents VM
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor={{ file_upload_data_mount }}
+
+[Service]
+User={{ file_upload_account }}
+Group={{ file_upload_account }}
+WorkingDirectory={{ file_upload_state }}
+EnvironmentFile={{ file_upload_config_dir }}/quantum.env
+UMask=0027
+ExecStartPre=+/usr/sbin/nft --file {{ file_upload_config_dir }}/backend.nft
+ExecStartPre=/usr/bin/mountpoint -q {{ file_upload_shared_path }}
+ExecStartPre=/usr/bin/mountpoint -q {{ file_upload_directory }}
+ExecStart={{ file_upload_install_dir }}/filebrowser -c {{ file_upload_config_dir }}/quantum.yml
+Restart=on-failure
+RestartSec=3s
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+TemporaryFileSystem=/srv/homelab:ro
+BindPaths={{ file_upload_directory }} {{ file_upload_shared_directory }}:{{ file_upload_shared_path }}
+ReadWritePaths={{ file_upload_directory }} {{ file_upload_shared_path }} {{ file_upload_state }}
+
+[Install]
+WantedBy=multi-user.target

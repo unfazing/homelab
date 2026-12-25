@@ -1,0 +1,8 @@
+destroy table inet homelab_files
+table inet homelab_files {
+    chain backend {
+        type filter hook input priority -20; policy accept;
+        ip saddr {{ file_upload_proxy_address }} tcp dport {{ file_upload_port }} accept
+        tcp dport {{ file_upload_port }} counter drop
+    }
+}

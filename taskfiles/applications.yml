@@ -399,6 +399,28 @@ tasks:
       - mkdir -p "{{.LOCAL_TEMP}}"
       - bash taskfiles/scripts/app/adguard-rotate-password.sh
 
+  files:deploy:
+    desc: Deploy File Browser Quantum on lab-agents-01
+    deps: [":config:inventory"]
+    cmds:
+      - mkdir -p "{{.LOCAL_TEMP}}" .generated/secrets
+      - >-
+        ansible-playbook --diff -i "{{.INVENTORY}}" --limit agents
+        -e "file_upload_password_file=$PWD/.generated/secrets/quantum-admin-password"
+        ansible/playbooks/file-uploads.yml
+
+  files:credentials:
+    desc: Show the private Quantum URL and administrator login
+    deps: ["adguard:domain"]
+    preconditions:
+      - sh: test -s .generated/secrets/quantum-admin-password
+        msg: Run task apps:files:deploy first
+    cmds:
+      - |
+        printf 'HTTPS: https://agents-files.home.%s/\nUsername: admin\nPassword: ' "$HOMELAB_DOMAIN"
+        cat .generated/secrets/quantum-admin-password
+        printf '\n'
+
   paseo:deploy:
     desc: Deploy the native Paseo daemon and provider CLIs on lab-agents-01
     deps: [":config:inventory", "adguard:domain"]

@@ -1,0 +1,17 @@
+---
+file_upload_release: "2.1.1-stable"
+file_upload_url: "https://github.com/gtsteffaniak/filebrowser/releases/download/v{{ file_upload_release }}/linux-amd64-filebrowser"
+file_upload_sha256: f284e06101bfe2bc8f3a84baf4b51e7d7cb6cbe5ae606dcfb824871a6645b881
+file_upload_install_dir: "/opt/homelab-files/quantum-{{ file_upload_release }}"
+file_upload_data_mount: /srv/homelab/paseo
+file_upload_directory: "{{ file_upload_data_mount }}/files"
+file_upload_shared_directory: "{{ file_upload_data_mount }}/shared-files"
+file_upload_shared_path: /srv/homelab/files
+file_upload_state: /var/lib/homelab-files/quantum
+file_upload_config_dir: /etc/homelab-files
+file_upload_account: homelab-files
+file_upload_username: admin
+file_upload_password_file: ""
+file_upload_listen_address: "{{ ansible_host }}"
+file_upload_proxy_address: "{{ hostvars[groups['services'][0]].ansible_host }}"
+file_upload_port: 3923

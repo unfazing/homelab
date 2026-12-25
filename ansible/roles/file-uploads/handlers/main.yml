@@ -1,0 +1,7 @@
+---
+- name: Restart private file uploads
+  ansible.builtin.systemd_service:
+    name: homelab-files.service
+    daemon_reload: true
+    state: restarted
+  when: not ansible_check_mode

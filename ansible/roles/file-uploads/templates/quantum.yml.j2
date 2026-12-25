@@ -1,0 +1,19 @@
+http:
+  listen: "{{ file_upload_listen_address }}"
+  port: {{ file_upload_port }}
+  disableWebDAV: true
+server:
+  database:
+    path: "{{ file_upload_state }}/database.sqlite"
+  cacheDir: "{{ file_upload_state }}/cache"
+  sources:
+    - name: Shared
+      path: "{{ file_upload_shared_path }}"
+    - name: Paseo Files
+      path: "{{ file_upload_directory }}"
+auth:
+  methods:
+    password:
+      enabled: true
+      adminUsername: "{{ file_upload_username }}"
+      signup: false

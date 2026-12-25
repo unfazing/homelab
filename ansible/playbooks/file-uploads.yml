@@ -1,0 +1,7 @@
+---
+- name: Deploy the agents file manager
+  hosts: agents
+  become: true
+  gather_facts: false
+  roles:
+    - file-uploads
