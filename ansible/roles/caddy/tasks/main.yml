@@ -342,7 +342,7 @@
     - not ansible_check_mode
     - caddy_acme_environment == 'production'
 
-- name: Verify the production browser desktop route reaches its authentication gate
+- name: Verify the retained Selkies route is offline or password-gated
   ansible.builtin.command:
     argv:
       - curl
@@ -358,7 +358,9 @@
   register: caddy_browser_production_health
   retries: 12
   delay: 5
-  until: caddy_browser_production_health.rc == 0 and caddy_browser_production_health.stdout == '401'
+  until:
+    - caddy_browser_production_health.rc == 0
+    - caddy_browser_production_health.stdout in ['401', '502']
   changed_when: false
   when:
     - not ansible_check_mode

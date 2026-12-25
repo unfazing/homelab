@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+
+export PATH="{{ paseo_install_dir }}/current/node_modules/.bin:{{ paseo_node_dir }}/bin:/usr/local/bin:/usr/bin:/bin"
+export DISABLE_AUTOUPDATER=1 DISABLE_AUTOUPDATE=true
+umask 077
+cd "{{ paseo_workspace }}"
+
+case "${1:-}" in
+    codex) exec codex login --device-auth ;;
+    claude) exec claude auth login ;;
+    opencode) exec opencode auth login ;;
+    *) echo 'Choose codex, claude or opencode.' >&2; exit 2 ;;
+esac

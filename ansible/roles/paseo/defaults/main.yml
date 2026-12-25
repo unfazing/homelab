@@ -1,0 +1,21 @@
+---
+paseo_domain: ""
+paseo_secret_file: ""
+paseo_data_dir: /srv/homelab/paseo
+paseo_install_dir: /opt/paseo
+paseo_listen_address: "{{ ansible_host }}"
+paseo_proxy_address: "{{ hostvars[groups['services'][0]].ansible_host }}"
+paseo_port: 6767
+paseo_runtime_id: "{{ (lookup('ansible.builtin.file', role_path ~ '/files/package-lock.json') | hash('sha256'))[:16] }}"
+paseo_runtime_dir: "{{ paseo_install_dir }}/{{ paseo_runtime_id }}"
+paseo_node_version: 24.24.0
+paseo_node_x64_sha256: e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17
+paseo_node_dir: "{{ paseo_install_dir }}/node-v{{ paseo_node_version }}-linux-x64"
+paseo_home: "{{ paseo_data_dir }}/home"
+paseo_state: "{{ paseo_home }}/.paseo"
+paseo_workspace: "{{ paseo_data_dir }}/workspaces"
+paseo_browser_plugin_version: 5.0.3
+paseo_chromium_version: 159.0.8154.112
+paseo_chromium_sha256: 6b10f4a9d82f26bff4c2ad4884f3ff955245de7cd8c9ec0745eee485fdd2f4eb
+paseo_chromium_dir: "{{ paseo_install_dir }}/chromium-{{ paseo_chromium_version }}"
+paseo_chromium_executable: "{{ paseo_chromium_dir }}/chrome-linux64/chrome"

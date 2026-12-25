@@ -24,14 +24,36 @@ def configure(home: Path, section: str, settings: dict) -> bool:
         config = yaml.safe_load(path.read_text()) or {}
         output = io.StringIO()
         dump = lambda value: yaml.safe_dump(value, output, sort_keys=False)
-    managed = config.get(section)
-    if managed is None:
-        managed = config[section] = {}
-    if not isinstance(managed, dict):
-        raise ValueError(f'{section} configuration must be a mapping')
-    if all(managed.get(key) == value for key, value in settings.items()):
+    def section_map(name):
+        managed = config.get(name)
+        if managed is None:
+            managed = config[name] = {}
+        if not isinstance(managed, dict):
+            raise ValueError(f'{name} configuration must be a mapping')
+        return managed
+
+    if section == 'screen':
+        browser = section_map('browser')
+        old_cdp = browser.get('cdp_url') == settings['old_cdp']
+        if old_cdp:
+            del browser['cdp_url']
+        changed = old_cdp
+        if home.name == settings['headed_profile']:
+            if browser.get('cdp_url'):
+                raise ValueError('The screen pilot has a different external CDP endpoint')
+            desktop = section_map('bot_desktop')
+            desired = {'placement': 'gateway', 'auto_start': False}
+            changed = changed or browser.get('headed') is not True or any(
+                desktop.get(key) != value for key, value in desired.items()
+            )
+            desktop.update(desired)
+            browser['headed'] = True
+    else:
+        managed = section_map(section)
+        changed = any(managed.get(key) != value for key, value in settings.items())
+        managed.update(settings)
+    if not changed:
         return False
-    managed.update(settings)
     dump(config)
     descriptor, temporary = tempfile.mkstemp(dir=home, prefix='.browser-config-')
     try:
@@ -46,7 +68,7 @@ def configure(home: Path, section: str, settings: dict) -> bool:
 
 if __name__ == '__main__':
     section, raw_settings, *profiles = sys.argv[1:]
-    if section not in {'browser', 'webapp'}:
+    if section not in {'browser', 'webapp', 'screen'}:
         raise ValueError('invalid managed config section')
     settings = json.loads(raw_settings)
     changed = []

@@ -1,5 +1,8 @@
 ---
-hermes_image: "nousresearch/hermes-agent:v1.0.8@sha256:9e2becbb852d515be0261ae813bffbfc5bd0389446e90e7518f93b4d58be90a0"
+hermes_browser_backend: screen
+hermes_screen_image: "nousresearch/hermes-agent:v1.0.8-desktop@sha256:5b209dabce016bec5c3d251b758121cea6e7f91bad7cd6c69b725b51e614a784"
+hermes_legacy_image: "nousresearch/hermes-agent:v1.0.8@sha256:9e2becbb852d515be0261ae813bffbfc5bd0389446e90e7518f93b4d58be90a0"
+hermes_image: "{{ hermes_screen_image if hermes_browser_backend == 'screen' else hermes_legacy_image }}"
 hermes_compose_dir: /opt/homelab/hermes
 hermes_data_dir: /srv/homelab/hermes
 hermes_dashboard_secret_file: ""

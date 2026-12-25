@@ -1,0 +1,8 @@
+abi <abi/5.0>,
+include <tunables/global>
+
+# Allow Chromium's own namespace sandbox only for this root-owned executable.
+profile homelab-paseo-chromium {{ paseo_chromium_executable }} flags=(unconfined) {
+  userns,
+  @{exec_path} mr,
+}

@@ -1,0 +1,16 @@
+---
+- name: Apply the common guest baseline
+  ansible.builtin.import_playbook: common.yml
+  vars:
+    homelab_apt_cache_valid_time: 3600
+
+- name: Deploy the native Paseo daemon
+  hosts: agents
+  become: true
+  gather_facts: true
+  vars:
+    paseo_domain: "{{ lookup('ansible.builtin.env', 'HOMELAB_DOMAIN') }}"
+    security_boundary_profile: agents
+  roles:
+    - security-boundary
+    - paseo

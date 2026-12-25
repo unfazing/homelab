@@ -31,6 +31,11 @@
 		reverse_proxy {{ caddy_hermes_upstream }}
 	}
 
+	@paseo host {{ caddy_paseo_hostname }}
+	handle @paseo {
+		reverse_proxy {{ caddy_paseo_upstream }}
+	}
+
 	@inkling host {{ caddy_inkling_hostname }}
 	handle @inkling {
 		reverse_proxy {{ caddy_inkling_upstream }}

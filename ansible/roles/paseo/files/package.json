@@ -1,0 +1,11 @@
+{
+  "name": "homelab-paseo-runtime",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "@anthropic-ai/claude-code": "2.1.358",
+    "@getpaseo/cli": "0.22.4",
+    "@openai/codex": "0.180.0",
+    "opencode-ai": "1.19.6"
+  }
+}

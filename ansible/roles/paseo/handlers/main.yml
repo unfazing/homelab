@@ -1,0 +1,6 @@
+---
+- name: Restart Paseo
+  ansible.builtin.systemd_service:
+    name: paseo.service
+    daemon_reload: true
+    state: restarted

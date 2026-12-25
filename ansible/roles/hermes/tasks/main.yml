@@ -2,10 +2,11 @@
 - name: Validate the provider-neutral Hermes deployment contract
   ansible.builtin.assert:
     that:
-      - hermes_image is match('^nousresearch/hermes-agent:v[0-9.]+@sha256:[a-f0-9]{64}$')
+      - hermes_browser_backend in ['screen', 'selkies']
+      - hermes_image is match('^nousresearch/hermes-agent:v[0-9.]+(-desktop)?@sha256:[a-f0-9]{64}$')
       - hermes_domain is match('^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$')
       - hermes_dashboard_secret_file | length > 0
-      - hermes_browser_secret_file | length > 0
+      - hermes_browser_backend != 'selkies' or hermes_browser_secret_file | length > 0
       - hermes_browser_image is match('^ghcr\.io/linuxserver/chromium:version-[a-z0-9]+@sha256:[a-f0-9]{64}$')
       - hermes_dashboard_address == ansible_host
       - hermes_browser_desktop_port != hermes_dashboard_port
@@ -15,11 +16,16 @@
     fail_msg: Hermes needs its reviewed image, private domain, ignored dashboard credential, and VirtioFS dataset.
     quiet: true
 
-- name: Load ignored dashboard and browser authentication material
+- name: Load ignored Webapp authentication material
   ansible.builtin.set_fact:
     hermes_dashboard_auth: "{{ lookup('ansible.builtin.file', hermes_dashboard_secret_file) | from_json }}"
+  no_log: true
+
+- name: Load ignored Selkies authentication material for rollback
+  ansible.builtin.set_fact:
     hermes_browser_auth: "{{ lookup('ansible.builtin.file', hermes_browser_secret_file) | from_json }}"
   no_log: true
+  when: hermes_browser_backend == 'selkies'
 
 - name: Verify the Hermes dataset is mounted before writing state
   ansible.builtin.command:
@@ -59,6 +65,7 @@
     owner: '10000'
     group: '10000'
     mode: '0700'
+  when: hermes_browser_backend == 'selkies'
 
 - name: Create the root-only browser secret directory
   ansible.builtin.file:
@@ -67,6 +74,7 @@
     owner: root
     group: root
     mode: '0700'
+  when: hermes_browser_backend == 'selkies'
 
 - name: Install the browser desktop password outside persistent application state
   ansible.builtin.copy:
@@ -77,6 +85,7 @@
     group: root
     mode: '0600'
   no_log: true
+  when: hermes_browser_backend == 'selkies'
 
 - name: Seed provider-neutral config and password-hash authentication once
   ansible.builtin.template:
@@ -171,6 +180,7 @@
     owner: root
     group: root
     mode: '0644'
+  when: hermes_browser_backend == 'selkies'
 
 - name: Install browser startup cleanup for stale container singleton metadata
   ansible.builtin.copy:
@@ -179,6 +189,7 @@
     owner: root
     group: root
     mode: '0755'
+  when: hermes_browser_backend == 'selkies'
 
 - name: Validate the Hermes Compose project
   ansible.builtin.command:
@@ -248,9 +259,40 @@
   changed_when: (hermes_webapp_configuration.stdout | from_json).changed_profiles | length > 0
   when: not ansible_check_mode
 
+- name: Find any running legacy browser in the Hermes project
+  ansible.builtin.command:
+    argv:
+      - docker
+      - ps
+      - --filter
+      - label=com.docker.compose.project=hermes
+      - --filter
+      - label=com.docker.compose.service=browser
+      - --quiet
+  register: hermes_running_selkies
+  changed_when: false
+  when: not ansible_check_mode and hermes_browser_backend == 'screen'
+
+- name: Stop the running legacy browser without removing its container
+  ansible.builtin.command:
+    argv: "{{ ['docker', 'stop'] + hermes_running_selkies.stdout_lines }}"
+  changed_when: true
+  when:
+    - not ansible_check_mode
+    - hermes_browser_backend == 'screen'
+    - hermes_running_selkies.stdout_lines | length > 0
+
+- name: Configure selected profiles for Agent Screen before starting Hermes
+  ansible.builtin.command:
+    argv: "{{ ['docker', 'run', '--rm', '--interactive', '--network', 'none', '--user', '10000:10000', '--volume', hermes_data_dir ~ ':/opt/data', '--entrypoint', '/opt/hermes/.venv/bin/python', hermes_image, '-', 'screen', {'old_cdp': 'http://browser:' ~ (hermes_browser_cdp_port | string), 'headed_profile': 'shopper'} | to_json] + hermes_browser_profiles }}"
+    stdin: "{{ lookup('ansible.builtin.file', role_path ~ '/files/configure-profile.py') }}"
+  register: hermes_agent_screen_configuration
+  changed_when: (hermes_agent_screen_configuration.stdout | from_json).changed_profiles | length > 0
+  when: not ansible_check_mode and hermes_browser_backend == 'screen'
+
 - name: Converge the Hermes Compose project
   ansible.builtin.command:
-    argv: [docker, compose, --project-directory, "{{ hermes_compose_dir }}", up, --detach, --wait]
+    argv: "{{ ['docker', 'compose', '--project-directory', hermes_compose_dir] + (['--profile', 'selkies'] if hermes_browser_backend == 'selkies' else []) + ['up', '--detach', '--wait'] }}"
   register: hermes_compose_up
   changed_when: >-
     'Created' in (hermes_compose_up.stdout + hermes_compose_up.stderr)
@@ -263,8 +305,25 @@
     argv: [docker, compose, --project-directory, "{{ hermes_compose_dir }}", restart, hermes]
   when:
     - not ansible_check_mode
-    - hermes_webapp_configuration.changed
+    - hermes_webapp_configuration.changed or hermes_agent_screen_configuration.changed | default(false)
     - not hermes_compose_up.changed
+
+- name: Check Hermes's pinned desktop-control driver
+  ansible.builtin.command:
+    argv: [docker, exec, --user, '10000:10000', hermes, hermes, computer-use, status]
+  register: hermes_screen_driver
+  changed_when: false
+  failed_when: hermes_screen_driver.rc not in [0, 1]
+  when: not ansible_check_mode and hermes_browser_backend == 'screen'
+
+- name: Install Hermes's pinned desktop-control driver on its durable home
+  ansible.builtin.command:
+    argv: [docker, exec, --user, '10000:10000', hermes, hermes, computer-use, install]
+  changed_when: true
+  when:
+    - not ansible_check_mode
+    - hermes_browser_backend == 'screen'
+    - hermes_screen_driver.rc != 0
 
 - name: Verify the gateway Webapp requires its password provider
   ansible.builtin.uri:
@@ -290,7 +349,9 @@
     stdin: "{{ lookup('ansible.builtin.file', role_path ~ '/files/configure-browser-menu.py') }}"
   register: hermes_browser_menu
   changed_when: (hermes_browser_menu.stdout | from_json).changed
-  when: not ansible_check_mode
+  when:
+    - not ansible_check_mode
+    - hermes_browser_backend == 'selkies'
   tags: [hermes-browser-menu]
 
 - name: Configure persistent browser attachment without replacing other profile settings
@@ -299,13 +360,16 @@
     stdin: "{{ lookup('ansible.builtin.file', role_path ~ '/files/configure-profile.py') }}"
   register: hermes_browser_configuration
   changed_when: (hermes_browser_configuration.stdout | from_json).changed_profiles | length > 0
-  when: not ansible_check_mode
+  when:
+    - not ansible_check_mode
+    - hermes_browser_backend == 'selkies'
 
 - name: Locate only existing shared-browser profile configurations
   ansible.builtin.stat:
     path: "{{ hermes_data_dir }}{{ '/profiles/' ~ item if item != 'default' else '' }}/config.yaml"
   loop: "{{ hermes_browser_profiles }}"
   register: hermes_browser_profile_configs
+  when: hermes_browser_backend == 'selkies'
 
 - name: Create the shared-browser operator skill directory in each existing profile
   ansible.builtin.file:
@@ -317,7 +381,9 @@
   loop: "{{ hermes_browser_profile_configs.results }}"
   loop_control:
     label: "{{ item.item }}"
-  when: item.stat.exists
+  when:
+    - hermes_browser_backend == 'selkies'
+    - item.stat.exists
 
 - name: Seed browser handoff and approval rules without overwriting profile customizations
   ansible.builtin.template:
@@ -330,7 +396,9 @@
   loop: "{{ hermes_browser_profile_configs.results }}"
   loop_control:
     label: "{{ item.item }}"
-  when: item.stat.exists
+  when:
+    - hermes_browser_backend == 'selkies'
+    - item.stat.exists
 
 - name: Verify the browser desktop requires authentication
   ansible.builtin.uri:
@@ -341,7 +409,9 @@
   delay: 3
   until: hermes_browser_desktop_status.status == 401
   changed_when: false
-  when: not ansible_check_mode
+  when:
+    - not ansible_check_mode
+    - hermes_browser_backend == 'selkies'
 
 - name: Verify the generated browser desktop credential actually works
   ansible.builtin.uri:
@@ -352,7 +422,9 @@
     status_code: 200
   changed_when: false
   no_log: true
-  when: not ansible_check_mode
+  when:
+    - not ansible_check_mode
+    - hermes_browser_backend == 'selkies'
 
 - name: Verify Hermes can reach the browser CDP endpoint on its private network
   ansible.builtin.command:
@@ -368,7 +440,9 @@
   delay: 3
   until: hermes_browser_cdp_status.rc == 0
   changed_when: false
-  when: not ansible_check_mode
+  when:
+    - not ansible_check_mode
+    - hermes_browser_backend == 'selkies'
 
 - name: Verify real browser control through the private CDP WebSocket
   ansible.builtin.command:
@@ -391,7 +465,9 @@
                 print(result['result']['product'])
         asyncio.run(verify())
   changed_when: false
-  when: not ansible_check_mode
+  when:
+    - not ansible_check_mode
+    - hermes_browser_backend == 'selkies'
 
 - name: Verify CDP is not published on the guest
   ansible.builtin.command:

@@ -1,0 +1,43 @@
+[Unit]
+Description=Paseo coding agent daemon
+Wants=network-online.target
+After=network-online.target apparmor.service homelab-paseo-firewall.service
+Requires=homelab-paseo-firewall.service
+RequiresMountsFor={{ paseo_data_dir }}
+
+[Service]
+Type=simple
+User=paseo
+Group=paseo
+WorkingDirectory={{ paseo_workspace }}
+RuntimeDirectory=paseo
+RuntimeDirectoryMode=0700
+UMask=0077
+Environment=HOME={{ paseo_home }}
+Environment=XDG_RUNTIME_DIR=/run/paseo
+Environment=PASEO_HOME={{ paseo_state }}
+Environment=PATH={{ paseo_install_dir }}/current/node_modules/.bin:{{ paseo_node_dir }}/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PASEO_LISTEN={{ paseo_listen_address }}:{{ paseo_port }}
+Environment=PASEO_WEB_UI_ENABLED=true
+Environment=PASEO_RELAY_ENABLED=false
+Environment=PASEO_HOSTNAMES=paseo.home.{{ paseo_domain }}
+Environment=PASEO_TRUSTED_PROXIES={{ paseo_proxy_address }}
+Environment=PASEO_SHARED_BROWSER_CHROMIUM_EXECUTABLE={{ paseo_chromium_executable }}
+Environment=DISABLE_AUTOUPDATER=1
+Environment=DISABLE_AUTOUPDATE=true
+ExecStart={{ paseo_install_dir }}/current/node_modules/.bin/paseo daemon run
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=35s
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths={{ paseo_data_dir }}
+PrivateTmp=true
+MemoryHigh=2G
+MemoryMax=3G
+CPUQuota=200%
+TasksMax=512
+
+[Install]
+WantedBy=multi-user.target

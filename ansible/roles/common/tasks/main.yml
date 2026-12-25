@@ -10,6 +10,7 @@
       - ca-certificates
       - qemu-guest-agent
     update_cache: true
+    cache_valid_time: "{{ homelab_apt_cache_valid_time | default(0) }}"
     state: present
 
 - name: Enable the QEMU guest agent

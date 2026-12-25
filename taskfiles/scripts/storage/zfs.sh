@@ -161,7 +161,8 @@ for dataset in \
   services/gitea \
   services/reverse-proxy \
   services/vaultwarden \
-  agents/hermes; do
+  agents/hermes \
+  agents/paseo; do
   ensure_dataset "$pool/homelab/$dataset"
 done
 

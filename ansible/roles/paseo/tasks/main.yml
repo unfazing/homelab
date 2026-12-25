@@ -1,0 +1,344 @@
+---
+- name: Validate the Paseo deployment inputs
+  ansible.builtin.assert:
+    that:
+      - paseo_domain is match('^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$')
+      - paseo_listen_address == ansible_host
+      - paseo_proxy_address != paseo_listen_address
+      - paseo_secret_file | length > 0
+      - ansible_facts.architecture == 'x86_64'
+      - "'homelab-paseo' in homelab_virtiofs_mappings"
+    quiet: true
+
+- name: Verify the dedicated Paseo dataset is mounted
+  ansible.builtin.command:
+    argv: [findmnt, --noheadings, --output, 'SOURCE,FSTYPE', --mountpoint, "{{ paseo_data_dir }}"]
+  register: paseo_mount
+  changed_when: false
+  failed_when: paseo_mount.rc != 0 or paseo_mount.stdout.split() != ['homelab-paseo', 'virtiofs']
+  when: not ansible_check_mode
+
+- name: Install native Paseo prerequisites
+  ansible.builtin.apt:
+    name:
+      - acl
+      - apparmor
+      - ca-certificates
+      - curl
+      - fonts-liberation
+      - git
+      - libasound2t64
+      - libatk-bridge2.0-0t64
+      - libatk1.0-0t64
+      - libatspi2.0-0t64
+      - libcups2t64
+      - libdbus-1-3
+      - libdrm2
+      - libgbm1
+      - libglib2.0-0t64
+      - libgtk-3-0t64
+      - libnspr4
+      - libnss3
+      - libx11-6
+      - libxcb1
+      - libxcomposite1
+      - libxdamage1
+      - libxext6
+      - libxfixes3
+      - libxkbcommon0
+      - libxrandr2
+      - nftables
+      - python3-bcrypt
+      - ripgrep
+      - unzip
+      - xz-utils
+    install_recommends: false
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create dedicated Paseo runtime and build accounts
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    system: true
+    home: "{{ item.home }}"
+    create_home: false
+    shell: "{{ item.shell }}"
+    password_lock: true
+  loop:
+    - {name: paseo, home: "{{ paseo_home }}", shell: /bin/bash}
+    - {name: paseo-build, home: /nonexistent, shell: /usr/sbin/nologin}
+
+- name: Create root-owned deployment directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  loop: ["{{ paseo_install_dir }}", /etc/homelab/paseo]
+
+- name: Check for the checksum-pinned Node runtime
+  ansible.builtin.stat:
+    path: "{{ paseo_node_dir }}/bin/node"
+  register: paseo_node
+
+- name: Install the pinned Node LTS distribution for Paseo and the browser plugin
+  when: not ansible_check_mode and not paseo_node.stat.exists
+  block:
+    - name: Download the platform archive with checksum verification
+      ansible.builtin.get_url:
+        url: "https://nodejs.org/dist/v{{ paseo_node_version }}/node-v{{ paseo_node_version }}-linux-x64.tar.xz"
+        checksum: "sha256:{{ paseo_node_x64_sha256 }}"
+        dest: "{{ paseo_install_dir }}/node-v{{ paseo_node_version }}.tar.xz"
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: Extract the verified Node runtime
+      ansible.builtin.unarchive:
+        src: "{{ paseo_install_dir }}/node-v{{ paseo_node_version }}.tar.xz"
+        remote_src: true
+        dest: "{{ paseo_install_dir }}"
+        owner: root
+        group: root
+        creates: "{{ paseo_node_dir }}/bin/node"
+
+    - name: Remove the extracted runtime archive
+      ansible.builtin.file:
+        path: "{{ paseo_install_dir }}/node-v{{ paseo_node_version }}.tar.xz"
+        state: absent
+
+- name: Create private Paseo home, state and workspace directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: paseo
+    group: paseo
+    mode: '0700'
+  loop:
+    - "{{ paseo_home }}"
+    - "{{ paseo_state }}"
+    - "{{ paseo_workspace }}"
+    - "{{ paseo_workspace }}/jobs"
+
+- name: Prepare the sandboxed Shared Browser runtime
+  ansible.builtin.include_tasks: browser-runtime.yml
+  when: not ansible_check_mode
+
+- name: Check the selected runtime release
+  ansible.builtin.stat:
+    path: "{{ paseo_runtime_dir }}/node_modules/.bin/paseo"
+    follow: true
+  register: paseo_release
+
+- name: Install locked npm dependencies in an unpublished build directory
+  when: not ansible_check_mode and not paseo_release.stat.exists
+  block:
+    - name: Create a temporary package build directory
+      ansible.builtin.tempfile:
+        state: directory
+        path: "{{ paseo_install_dir }}"
+        prefix: .build-
+      register: paseo_build
+
+    - name: Grant the unprivileged builder access to its staging directory
+      ansible.builtin.file:
+        path: "{{ paseo_build.path }}"
+        owner: paseo-build
+        group: paseo-build
+        mode: '0755'
+
+    - name: Copy the pinned package manifest and lockfile
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ paseo_build.path }}/{{ item }}"
+        owner: paseo-build
+        group: paseo-build
+        mode: '0644'
+      loop: [package.json, package-lock.json]
+
+    - name: Install the daemon and provider CLIs from the lockfile
+      become_user: paseo-build
+      ansible.builtin.command:
+        argv: ["{{ paseo_node_dir }}/bin/npm", ci, --no-audit, --no-fund]
+        chdir: "{{ paseo_build.path }}"
+      environment:
+        HOME: "{{ paseo_build.path }}"
+        PATH: "{{ paseo_node_dir }}/bin:/usr/local/bin:/usr/bin:/bin"
+        npm_config_cache: "{{ paseo_build.path }}/.npm-cache"
+      changed_when: true
+
+    - name: Verify the staged daemon and agent CLIs as the builder
+      become_user: paseo-build
+      ansible.builtin.command:
+        argv: ["{{ paseo_build.path }}/node_modules/.bin/{{ item }}", --version]
+      environment:
+        HOME: "{{ paseo_build.path }}"
+        PATH: "{{ paseo_node_dir }}/bin:/usr/local/bin:/usr/bin:/bin"
+      loop: [paseo, codex, claude, opencode]
+      changed_when: false
+
+    - name: Remove the staging NPM cache before sealing the release
+      ansible.builtin.file:
+        path: "{{ paseo_build.path }}/.npm-cache"
+        state: absent
+
+    - name: Seal the runtime files under root ownership
+      ansible.builtin.command:
+        argv: [chown, -hR, 'root:root', "{{ paseo_build.path }}"]
+      changed_when: true
+
+    - name: Publish the verified release
+      ansible.builtin.command:
+        argv: [mv, -T, "{{ paseo_build.path }}", "{{ paseo_runtime_dir }}"]
+      changed_when: true
+  always:
+    - name: Remove the temporary build directory
+      ansible.builtin.file:
+        path: "{{ paseo_build.path }}"
+        state: absent
+      when: paseo_build.path is defined
+
+- name: Select the verified runtime release
+  ansible.builtin.file:
+    src: "{{ paseo_runtime_dir }}"
+    dest: "{{ paseo_install_dir }}/current"
+    state: link
+    owner: root
+    group: root
+  when: not ansible_check_mode
+  notify: Restart Paseo
+
+- name: Check for existing Paseo configuration
+  ansible.builtin.stat:
+    path: "{{ paseo_state }}/config.json"
+  register: paseo_config
+
+- name: Seed the password gate and private pilot settings
+  when: not ansible_check_mode and not paseo_config.stat.exists
+  no_log: true
+  block:
+    - name: Hash the ignored operator password using Paseo's bcrypt settings
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - "import bcrypt, sys; print(bcrypt.hashpw(sys.stdin.buffer.read(), bcrypt.gensalt(rounds=12)).decode())"
+        stdin: "{{ lookup('ansible.builtin.password', paseo_secret_file ~ ' length=32 chars=ascii_letters,digits') }}"
+        stdin_add_newline: false
+      register: paseo_password_hash
+      changed_when: false
+
+    - name: Write the initial configuration without replacing operator settings
+      ansible.builtin.copy:
+        content: "{{ {'version': 1, 'pluginsEnabled': true, 'daemon': {'auth': {'password': paseo_password_hash.stdout}, 'relay': {'enabled': false}, 'mcpServer': {'enabled': false}, 'tools': {'enabled': false}}, 'worktrees': {'root': paseo_workspace ~ '/jobs'}} | to_nice_json }}"
+        dest: "{{ paseo_state }}/config.json"
+        owner: paseo
+        group: paseo
+        mode: '0600'
+        force: false
+
+- name: Render the Paseo backend firewall
+  ansible.builtin.template:
+    src: paseo.nft.j2
+    dest: /etc/homelab/paseo/backend.nft
+    owner: root
+    group: root
+    mode: '0644'
+    validate: /usr/sbin/nft --check --file %s
+  register: paseo_firewall_rules
+
+- name: Install the Paseo firewall service
+  ansible.builtin.copy:
+    src: homelab-paseo-firewall.service
+    dest: /etc/systemd/system/homelab-paseo-firewall.service
+    owner: root
+    group: root
+    mode: '0644'
+  register: paseo_firewall_service
+
+- name: Keep the firewall active before starting Paseo
+  ansible.builtin.systemd_service:
+    name: homelab-paseo-firewall.service
+    daemon_reload: "{{ paseo_firewall_service.changed }}"
+    state: "{{ 'reloaded' if paseo_firewall_rules.changed or paseo_firewall_service.changed else 'started' }}"
+  when: not ansible_check_mode
+
+- name: Install the Paseo daemon systemd unit
+  ansible.builtin.template:
+    src: paseo.service.j2
+    dest: /etc/systemd/system/paseo.service
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart Paseo
+
+- name: Start the native daemon
+  ansible.builtin.systemd_service:
+    name: paseo.service
+    daemon_reload: true
+    enabled: true
+    state: started
+  when: not ansible_check_mode
+
+- name: Apply pending Paseo restarts before health checks
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for Paseo's private health endpoint
+  ansible.builtin.uri:
+    url: "http://{{ paseo_listen_address }}:{{ paseo_port }}/api/health"
+    use_proxy: false
+  register: paseo_health
+  until: paseo_health.status == 200
+  retries: 18
+  delay: 5
+  when: not ansible_check_mode
+
+- name: Converge the pinned Shared Browser plugin through the local owner socket
+  become_user: paseo
+  environment:
+    HOME: "{{ paseo_home }}"
+    PASEO_HOME: "{{ paseo_state }}"
+    XDG_RUNTIME_DIR: /run/paseo
+    PATH: "{{ paseo_install_dir }}/current/node_modules/.bin:{{ paseo_node_dir }}/bin:/usr/local/bin:/usr/bin:/bin"
+  when: not ansible_check_mode
+  block:
+    - name: Inspect Shared Browser before installing it
+      ansible.builtin.command:
+        argv: [paseo, plugin, ls, shared-browser, --json]
+        chdir: "{{ paseo_workspace }}"
+      register: paseo_browser_before
+      changed_when: false
+      failed_when:
+        - paseo_browser_before.rc != 0
+        - "'Plugin is not configured: shared-browser' not in (paseo_browser_before.stderr ~ paseo_browser_before.stdout)"
+
+    - name: Install the pinned Shared Browser release
+      ansible.builtin.command:
+        argv: [paseo, plugin, add, "npm:@omercnet/paseo-shared-browser@{{ paseo_browser_plugin_version }}", --json]
+        chdir: "{{ paseo_workspace }}"
+      changed_when: true
+      when: paseo_browser_before.rc != 0
+
+    - name: Verify the installed Shared Browser release is running
+      ansible.builtin.command:
+        argv: [paseo, plugin, ls, shared-browser]
+        chdir: "{{ paseo_workspace }}"
+      register: paseo_browser_status
+      changed_when: false
+      until:
+        - paseo_browser_status.rc == 0
+        - "'running' in paseo_browser_status.stdout"
+        - paseo_browser_plugin_version in paseo_browser_status.stdout
+      retries: 5
+      delay: 3
+
+- name: Install the operator provider sign-in command
+  ansible.builtin.template:
+    src: paseo-provider-login.j2
+    dest: /usr/local/bin/paseo-provider-login
+    owner: root
+    group: root
+    mode: '0755'
+    validate: /bin/sh -n %s

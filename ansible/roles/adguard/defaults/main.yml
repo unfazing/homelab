@@ -61,6 +61,8 @@ adguard_policy:
       answer: "{{ adguard_proxy_address }}"
     - domain: "hermes.home.{{ adguard_domain }}"
       answer: "{{ adguard_proxy_address }}"
+    - domain: "paseo.home.{{ adguard_domain }}"
+      answer: "{{ adguard_proxy_address }}"
     - domain: "browser.hermes.home.{{ adguard_domain }}"
       answer: "{{ adguard_proxy_address }}"
     - domain: "inkling.home.{{ adguard_domain }}"

@@ -16,12 +16,17 @@ services:
       API_SERVER_ENABLED: "false"
     volumes:
       - "{{ hermes_data_dir }}:/opt/data"
-    mem_limit: 1792m
+    mem_limit: {{ '3072m' if hermes_browser_backend == 'screen' else '1792m' }}
+{% if hermes_browser_backend == 'screen' %}
+    shm_size: 512m
+{% endif %}
     cpus: 2.0
     pids_limit: 512
     stop_grace_period: 30s
 
+{% if hermes_browser_backend == 'selkies' %}
   browser:
+    profiles: [selkies]
     image: "{{ hermes_browser_image }}"
     container_name: hermes-browser
     hostname: hermes-browser
@@ -57,3 +62,4 @@ services:
 secrets:
   hermes_browser_password:
     file: "{{ hermes_browser_secret_dir }}/browser-password"
+{% endif %}

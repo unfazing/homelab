@@ -1,0 +1,8 @@
+[Unit]
+Description=Restrict the Paseo backend to Caddy
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft --file /etc/homelab/paseo/backend.nft
+ExecReload=/usr/sbin/nft --file /etc/homelab/paseo/backend.nft

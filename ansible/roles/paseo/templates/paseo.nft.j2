@@ -1,0 +1,9 @@
+destroy table inet homelab_paseo
+table inet homelab_paseo {
+    chain backend {
+        type filter hook input priority -20; policy accept;
+        tcp dport {{ paseo_port }} iifname "lo" accept
+        ip saddr {{ paseo_proxy_address }} tcp dport {{ paseo_port }} accept
+        tcp dport {{ paseo_port }} counter drop
+    }
+}

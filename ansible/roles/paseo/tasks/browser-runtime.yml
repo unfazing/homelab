@@ -1,0 +1,56 @@
+---
+- name: Check for the approved Chromium executable
+  ansible.builtin.stat:
+    path: "{{ paseo_chromium_executable }}"
+  register: paseo_chromium
+
+- name: Install the checksum-pinned Chromium outside the service user's writable home
+  when: not paseo_chromium.stat.exists
+  block:
+    - name: Create the root-owned Chromium release directory
+      ansible.builtin.file:
+        path: "{{ paseo_chromium_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Fetch the verified Chrome for Testing release
+      ansible.builtin.get_url:
+        url: "https://storage.googleapis.com/chrome-for-testing-public/{{ paseo_chromium_version }}/linux64/chrome-linux64.zip"
+        checksum: "sha256:{{ paseo_chromium_sha256 }}"
+        dest: "{{ paseo_chromium_dir }}/chromium.zip"
+        owner: root
+        group: root
+        mode: '0644'
+        timeout: 60
+
+    - name: Extract the Chrome for Testing archive
+      ansible.builtin.unarchive:
+        src: "{{ paseo_chromium_dir }}/chromium.zip"
+        remote_src: true
+        dest: "{{ paseo_chromium_dir }}"
+        owner: root
+        group: root
+        creates: "{{ paseo_chromium_executable }}"
+
+    - name: Remove the installed Chromium archive
+      ansible.builtin.file:
+        path: "{{ paseo_chromium_dir }}/chromium.zip"
+        state: absent
+
+- name: Set the exact-path Chromium AppArmor rule
+  ansible.builtin.template:
+    src: chromium.apparmor.j2
+    dest: /etc/apparmor.d/homelab-paseo-chromium
+    owner: root
+    group: root
+    mode: '0644'
+    validate: /usr/sbin/apparmor_parser --skip-kernel-load --skip-cache %s
+  register: paseo_chromium_apparmor
+
+- name: Load the scoped Chromium AppArmor rule
+  ansible.builtin.command:
+    argv: [apparmor_parser, --replace, /etc/apparmor.d/homelab-paseo-chromium]
+  changed_when: true
+  when: paseo_chromium_apparmor.changed

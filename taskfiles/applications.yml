@@ -399,6 +399,41 @@ tasks:
       - mkdir -p "{{.LOCAL_TEMP}}"
       - bash taskfiles/scripts/app/adguard-rotate-password.sh
 
+  paseo:deploy:
+    desc: Deploy the native Paseo daemon and provider CLIs on lab-agents-01
+    deps: [":config:inventory", "adguard:domain"]
+    cmds:
+      - mkdir -p "{{.LOCAL_TEMP}}" .generated/secrets
+      - >-
+        ansible-playbook --diff -i "{{.INVENTORY}}" --limit agents
+        -e "paseo_secret_file=$PWD/.generated/secrets/paseo-password"
+        ansible/playbooks/paseo.yml
+
+  paseo:credentials:
+    desc: Show the private Paseo URL and bootstrap password
+    deps: ["adguard:domain"]
+    preconditions:
+      - sh: test -s .generated/secrets/paseo-password
+        msg: Run task apps:paseo:deploy first
+    cmds:
+      - |
+        printf 'HTTPS: https://paseo.home.%s/\nPassword: ' "$HOMELAB_DOMAIN"
+        cat .generated/secrets/paseo-password
+        printf '\n'
+
+  paseo:login:
+    desc: Authenticate one provider as the Paseo service account
+    env:
+      PASEO_LOGIN_PROVIDER: "{{.PROVIDER}}"
+    cmds:
+      - |
+        case "$PASEO_LOGIN_PROVIDER" in
+          codex|claude|opencode) ;;
+          *) echo 'Set PROVIDER to codex, claude or opencode.' >&2; exit 2 ;;
+        esac
+        ssh -t -o StrictHostKeyChecking=yes user@192.168.1.102 \
+          sudo -u paseo -H /usr/local/bin/paseo-provider-login "$PASEO_LOGIN_PROVIDER"
+
   hermes:secret:
     internal: true
     cmds:
@@ -410,18 +445,27 @@ tasks:
       - python3 taskfiles/scripts/app/hermes-browser-secret.py
 
   hermes:check:
-    desc: Preview Hermes, its gateway Webapp and the shared browser
-    deps: [":config:inventory", "adguard:domain", "hermes:secret", "hermes:browser-secret"]
+    desc: Preview Hermes and its gateway Webapp with Agent Screen
+    deps: [":config:inventory", "adguard:domain", "hermes:secret"]
     cmds:
       - mkdir -p "{{.LOCAL_TEMP}}"
       - >-
         ansible-playbook --check --diff -i "{{.INVENTORY}}"
         -e "hermes_dashboard_secret_file=$PWD/.generated/secrets/hermes-dashboard.json"
-        -e "hermes_browser_secret_file=$PWD/.generated/secrets/hermes-browser.json"
         ansible/playbooks/hermes.yml
 
   hermes:deploy:
-    desc: Deploy Hermes, its gateway Webapp and the shared browser on lab-agents-01
+    desc: Deploy Hermes and its gateway Webapp with Agent Screen on lab-agents-01
+    deps: [":config:inventory", "adguard:domain", "hermes:secret"]
+    cmds:
+      - mkdir -p "{{.LOCAL_TEMP}}"
+      - >-
+        ansible-playbook --diff -i "{{.INVENTORY}}"
+        -e "hermes_dashboard_secret_file=$PWD/.generated/secrets/hermes-dashboard.json"
+        ansible/playbooks/hermes.yml
+
+  hermes:selkies:deploy:
+    desc: Restore the retained legacy Selkies browser deployment
     deps: [":config:inventory", "adguard:domain", "hermes:secret", "hermes:browser-secret"]
     cmds:
       - mkdir -p "{{.LOCAL_TEMP}}"
@@ -429,6 +473,7 @@ tasks:
         ansible-playbook --diff -i "{{.INVENTORY}}"
         -e "hermes_dashboard_secret_file=$PWD/.generated/secrets/hermes-dashboard.json"
         -e "hermes_browser_secret_file=$PWD/.generated/secrets/hermes-browser.json"
+        -e hermes_browser_backend=selkies
         ansible/playbooks/hermes.yml
 
   hermes:credentials:
@@ -443,11 +488,11 @@ tasks:
         printf 'HTTPS: https://hermes.home.%s/ (client DNS must use 192.168.1.100)\n' "$HOMELAB_DOMAIN"
 
   hermes:browser:credentials:
-    desc: Show the private shared-browser desktop login and HTTPS URL
+    desc: Show the retired Selkies desktop login for rollback
     deps: ["adguard:domain"]
     preconditions:
       - sh: test -s .generated/secrets/hermes-browser.json
-        msg: Run task apps:hermes:deploy first
+        msg: Run task apps:hermes:selkies:deploy first
     cmds:
       - |
         jq -r '"Username: \(.username)\nPassword: \(.password)"' .generated/secrets/hermes-browser.json
