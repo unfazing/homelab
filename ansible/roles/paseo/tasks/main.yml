@@ -334,6 +334,9 @@
       retries: 5
       delay: 3
 
+- name: Converge the pinned Antigravity CLI
+  ansible.builtin.import_tasks: antigravity.yml
+
 - name: Install the operator provider sign-in command
   ansible.builtin.template:
     src: paseo-provider-login.j2

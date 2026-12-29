@@ -1,0 +1,133 @@
+---
+- name: Require the dedicated Paseo storage mount
+  ansible.builtin.command:
+    argv: [findmnt, --noheadings, --output, 'SOURCE,FSTYPE', --mountpoint, "{{ paseo_data_dir }}"]
+  register: paseo_remote_mount
+  changed_when: false
+  failed_when: paseo_remote_mount.rc != 0 or paseo_remote_mount.stdout.split() != ['homelab-paseo', 'virtiofs']
+  check_mode: false
+
+- name: Read the Paseo account
+  ansible.builtin.getent:
+    database: passwd
+    key: paseo
+
+- name: Configure the signed-in user's Remote Control service
+  vars:
+    paseo_remote_uid: "{{ ansible_facts.getent_passwd.paseo[1] }}"
+    paseo_remote_unit: antigravity-cli-daemon.service
+    paseo_remote_bus: "/run/user/{{ paseo_remote_uid }}/bus"
+    paseo_remote_systemd_dir: "{{ paseo_home }}/.config/systemd/user"
+  block:
+    - name: Require an existing CLI and operator Google sign-in
+      become_user: paseo
+      environment:
+        HOME: "{{ paseo_home }}"
+      ansible.builtin.command:
+        argv: [/usr/local/bin/agy, login, --status]
+      register: paseo_remote_login
+      changed_when: false
+      failed_when: false
+      no_log: true
+      check_mode: false
+
+    - name: Require operator sign-in before registering the VM
+      ansible.builtin.assert:
+        that: paseo_remote_login.rc == 0
+        fail_msg: Run task apps:paseo:deploy and then task apps:paseo:login PROVIDER=antigravity.
+        quiet: true
+
+    - name: Create a drop-in directory for the Paseo user manager
+      ansible.builtin.file:
+        path: "/etc/systemd/system/user@{{ paseo_remote_uid }}.service.d"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Order the user manager after the Paseo data mount
+      ansible.builtin.copy:
+        content: |
+          [Unit]
+          RequiresMountsFor={{ paseo_data_dir }}
+        dest: "/etc/systemd/system/user@{{ paseo_remote_uid }}.service.d/paseo-data.conf"
+        owner: root
+        group: root
+        mode: '0644'
+      register: paseo_remote_manager_order
+
+    - name: Load the user-manager mount dependency
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      when: paseo_remote_manager_order.changed and not ansible_check_mode
+
+    - name: Keep the Paseo user manager running across logouts and reboots
+      ansible.builtin.command:
+        argv: [loginctl, enable-linger, paseo]
+        creates: /var/lib/systemd/linger/paseo
+
+    - name: Wait for the Paseo user manager bus
+      ansible.builtin.wait_for:
+        path: "{{ paseo_remote_bus }}"
+        timeout: 20
+      when: not ansible_check_mode
+
+    - name: Register and start Antigravity with the Paseo user manager
+      become_user: paseo
+      environment:
+        HOME: "{{ paseo_home }}"
+        XDG_RUNTIME_DIR: "/run/user/{{ paseo_remote_uid }}"
+        DBUS_SESSION_BUS_ADDRESS: "unix:path={{ paseo_remote_bus }}"
+      block:
+        - name: Create a private drop-in directory for Antigravity
+          ansible.builtin.file:
+            path: "{{ paseo_remote_systemd_dir }}/{{ paseo_remote_unit }}.d"
+            state: directory
+            mode: '0700'
+
+        - name: Give the daemon the same credential and update settings as Paseo
+          ansible.builtin.copy:
+            content: |
+              [Service]
+              Environment=AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1
+              Environment=AGY_CLI_DISABLE_AUTO_UPDATE=true
+              UMask=0077
+              NoNewPrivileges=true
+            dest: "{{ paseo_remote_systemd_dir }}/{{ paseo_remote_unit }}.d/homelab.conf"
+            mode: '0600'
+          register: paseo_remote_daemon_settings
+
+        - name: Register the VM with Google Remote Control
+          ansible.builtin.command:
+            argv: [/usr/local/bin/agy, remote-control, start, --name, "{{ inventory_hostname }}"]
+            creates: "{{ paseo_remote_systemd_dir }}/{{ paseo_remote_unit }}"
+          register: paseo_remote_registration
+          failed_when: false
+          no_log: true
+
+        - name: Require successful Google registration
+          ansible.builtin.assert:
+            that: paseo_remote_registration.rc == 0
+            fail_msg: Antigravity Remote Control registration failed. Check the service account sign-in and user manager.
+            quiet: true
+          when: not ansible_check_mode
+
+        - name: Ensure the vendor Remote Control service starts at boot
+          ansible.builtin.systemd_service:
+            name: "{{ paseo_remote_unit }}"
+            scope: user
+            enabled: true
+            state: "{{ 'restarted' if paseo_remote_daemon_settings.changed and not paseo_remote_registration.changed else 'started' }}"
+            daemon_reload: "{{ paseo_remote_daemon_settings.changed }}"
+          when: not ansible_check_mode
+
+        - name: Verify Antigravity reports the configured Remote Control device
+          ansible.builtin.command:
+            argv: [/usr/local/bin/agy, remote-control, status]
+          register: paseo_remote_status
+          until: paseo_remote_status.rc == 0 and inventory_hostname in paseo_remote_status.stdout
+          retries: 6
+          delay: 3
+          changed_when: false
+          no_log: true
+          when: not ansible_check_mode

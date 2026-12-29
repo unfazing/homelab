@@ -1,0 +1,10 @@
+---
+- name: Enable persistent Antigravity Mobile access
+  hosts: agents
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Converge the authenticated Antigravity Remote Control daemon
+      ansible.builtin.include_role:
+        name: paseo
+        tasks_from: antigravity-remote

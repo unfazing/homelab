@@ -450,11 +450,25 @@ tasks:
     cmds:
       - |
         case "$PASEO_LOGIN_PROVIDER" in
-          codex|claude|opencode) ;;
-          *) echo 'Set PROVIDER to codex, claude or opencode.' >&2; exit 2 ;;
+          codex|claude|opencode|antigravity) ;;
+          *) echo 'Set PROVIDER to codex, claude, opencode or antigravity.' >&2; exit 2 ;;
         esac
         ssh -t -o StrictHostKeyChecking=yes user@192.168.1.102 \
           sudo -u paseo -H /usr/local/bin/paseo-provider-login "$PASEO_LOGIN_PROVIDER"
+
+  paseo:antigravity:remote:
+    desc: Start an interactive Antigravity Remote Control pairing session
+    cmds:
+      - >-
+        ssh -t -o StrictHostKeyChecking=yes user@192.168.1.102
+        sudo -u paseo -H /usr/local/bin/paseo-provider-login antigravity-remote
+
+  paseo:antigravity:remote:deploy:
+    desc: Enable the persistent Antigravity Remote Control device after Google sign-in
+    deps: [":config:inventory"]
+    cmds:
+      - mkdir -p "{{.LOCAL_TEMP}}"
+      - ansible-playbook -i "{{.INVENTORY}}" --limit agents ansible/playbooks/paseo-antigravity-remote.yml
 
   hermes:secret:
     internal: true

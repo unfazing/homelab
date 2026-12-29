@@ -14,6 +14,10 @@ paseo_node_dir: "{{ paseo_install_dir }}/node-v{{ paseo_node_version }}-linux-x6
 paseo_home: "{{ paseo_data_dir }}/home"
 paseo_state: "{{ paseo_home }}/.paseo"
 paseo_workspace: "{{ paseo_data_dir }}/workspaces"
+paseo_antigravity_release: "1.6.5"
+paseo_antigravity_url: "https://storage.googleapis.com/antigravity-public/antigravity-cli/{{ paseo_antigravity_release }}-6320729260687360/linux-x64/cli_linux_x64.tar.gz"
+paseo_antigravity_sha512: 3b9749fb83e1b10b22aa168449467d417b216a1dac595d574453f86c7f8022c46004381f9d5bf8898b44dd5bbc6cbacc9abc3c4b338dbcafb02f4962f36bb1f8
+paseo_antigravity_dir: "{{ paseo_install_dir }}/antigravity-{{ paseo_antigravity_release }}"
 paseo_browser_plugin_version: 5.0.3
 paseo_chromium_version: 159.0.8154.112
 paseo_chromium_sha256: 6b10f4a9d82f26bff4c2ad4884f3ff955245de7cd8c9ec0745eee485fdd2f4eb

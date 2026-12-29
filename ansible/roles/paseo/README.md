@@ -16,6 +16,27 @@ Run `task apps:paseo:login PROVIDER=codex`, `PROVIDER=claude`, or
 `PROVIDER=opencode` for the respective interactive login. OpenCode requires a
 chosen model provider. The operator completes the browser or device sign-in.
 
+For Antigravity, run `task apps:paseo:login PROVIDER=antigravity` and complete
+the official Google sign-in from your browser. The pinned `agy` launcher uses
+file-based token storage in the Paseo account. Select Antigravity in Paseo and
+use Default mode to review tool requests during the pilot.
+
+Run `task apps:paseo:antigravity:remote` to start a Google Remote Control
+session in the dedicated pilot directory. Open the CLI's link on the iPhone
+with the same Google account. The control session ends when the terminal
+process exits.
+
+After Google sign-in, run `task apps:paseo:antigravity:remote:deploy` to
+register an always-on device. Select `lab-agents-01` under Devices in
+Antigravity Mobile using the same Google account. The vendor's systemd user
+service starts at boot after the Paseo data mount. To unregister the VM
+from Google Remote Control, run on the VM:
+
+```sh
+sudo -u paseo -H env XDG_RUNTIME_DIR="/run/user/$(id -u paseo)" \
+  /usr/local/bin/agy remote-control stop
+```
+
 For Shared Browser, connect directly in the native Paseo app using the private
 hostname, port 443 and TLS. Install a mobile release at least 0.20.0. Open a
 Git workspace and use the Shared Browser button. Choose **Take control** for manual

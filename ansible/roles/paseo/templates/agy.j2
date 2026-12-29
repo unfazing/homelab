@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+umask 077
+export AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1
+export AGY_CLI_DISABLE_AUTO_UPDATE=true
+exec "{{ paseo_antigravity_dir }}/antigravity" "$@"

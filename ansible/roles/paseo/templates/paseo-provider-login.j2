@@ -10,5 +10,10 @@ case "${1:-}" in
     codex) exec codex login --device-auth ;;
     claude) exec claude auth login ;;
     opencode) exec opencode auth login ;;
-    *) echo 'Choose codex, claude or opencode.' >&2; exit 2 ;;
+    antigravity) exec agy login --no-browser ;;
+    antigravity-remote)
+        cd "{{ paseo_workspace }}/antigravity-pilot"
+        exec agy --remote-control --mode plan
+        ;;
+    *) echo 'Choose codex, claude, opencode or antigravity.' >&2; exit 2 ;;
 esac
