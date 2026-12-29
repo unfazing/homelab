@@ -8,9 +8,13 @@
     fail_msg: Use the Terraform-generated VM inventory; physical hosts are outside this grant.
     quiet: true
 
-- name: Read the shared approved public-key list
+- name: Read the shared and host-specific approved public keys
   ansible.builtin.set_fact:
-    vm_admin_ssh_keys: "{{ lookup('ansible.builtin.file', vm_admin_ssh_public_key_file).splitlines() | map('trim') | reject('equalto', '') | reject('match', '^#') | unique | list }}"
+    vm_admin_ssh_keys: >-
+      {{ query('ansible.builtin.file', vm_admin_ssh_public_key_file,
+               *vm_admin_ssh_host_key_files.get(inventory_hostname, []))
+         | map('regex_findall', '(?m)^.+$') | flatten
+         | map('trim') | reject('equalto', '') | reject('match', '^#') | unique | list }}
 
 - name: Require plain supported OpenSSH public keys
   ansible.builtin.assert:

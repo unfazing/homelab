@@ -1,3 +1,6 @@
 ---
 vm_admin_ssh_public_key_file: "{{ playbook_dir }}/../../terraform/keys/keys.pub"
+vm_admin_ssh_host_key_files:
+  lab-agents-01:
+    - "{{ role_path }}/files/blaze.pub"
 vm_admin_ssh_user: "{{ ansible_user }}"
